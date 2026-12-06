@@ -33,15 +33,16 @@ one operation. Normal clipboard, selection and input-method behavior uses Qt.
 | F7 | Build and load C, or upload and run MicroPython |
 | F9 | Toggle a supported mapped C breakpoint |
 | Ctrl+Z / Ctrl+Shift+Z | Undo / redo focused editable text; circuit history when canvas/Properties controls have focus |
-| Ctrl+S / Ctrl+Shift+S | Save project / save source as |
+| Ctrl+S / Ctrl+Shift+S | Save all project files / save source as |
 
 Find supports case sensitivity, whole words and Python regular expressions.
 Regex replacement supports capture groups such as `\1`; invalid patterns or
 replacements show an explanation without changing the buffer. Search wraps around.
 
 The filename's `*` means the source differs from its source-file save. The window
-and project name track unsaved project changes separately. Project JSON embeds
-source; it does not overwrite the separate source file or export runtime flash.
+and project name track unsaved project changes separately. Ctrl+S saves both the
+source file and circuit in the selected project folder. Older standalone JSON
+projects can still recover embedded source. Runtime flash has a separate export.
 
 ## Optional local code assistance
 

@@ -56,13 +56,14 @@ def test_mode_selection_preserves_source_and_image_and_saves_pending_target(wind
     assert not view.run_action.isEnabled() and view.build_action.isEnabled()
     assert 'F7' in view.identity_label.text()
     assert 'direct load' in view.startup_label.text()
-    destination=tmp_path/'saved.json'
-    monkeypatch.setattr(QFileDialog,'getSaveFileName', lambda *a,**kw:(str(destination),'Circuit projects (*.json)'))
+    destination=tmp_path/'saved'
+    destination.mkdir()
+    monkeypatch.setattr(QFileDialog,'getExistingDirectory', lambda *a,**kw:str(destination))
     assert view.save_project()
     restored=Project.load(destination)
     assert restored.startup=='direct' and restored.build_mode=='rom'
     # Reopening still loads the valid direct image, retaining the next-build choice.
-    view.replace_document(restored, restored.source_text)
+    view.replace_document(restored, restored.resolve(restored.source).read_text())
     wait(app,lambda:not view.busy)
     assert view.startup_combo.currentData()=='rom' and view.project.startup=='direct'
     select(view,'direct')

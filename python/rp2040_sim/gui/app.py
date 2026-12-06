@@ -144,6 +144,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         elif self.project.builtin == "multicore":
             self.inspector.setCurrentWidget(self.cores_inspector)
         initial = self.project.source_text
+        if self.project.folder_project and self.source_path:
+            initial = self.source_path.read_text()
         if initial is None:
             initial = self.source_path.read_text() if self.source_path and self.source_path.is_file() else '' if self.project.sdk_project else demo.source(self.project.builtin)
         self.editor.setPlainText(initial)
@@ -202,7 +204,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             ("New MicroPython temperature dashboard", lambda: self.new_dashboard(True), None),
             ("Select B2 boot ROM…", self.select_bootrom, None),
             ("Open project…", self.open_project, "Ctrl+O"),
-            ("Save project…", self.save_project, "Ctrl+S"),
+            ("Open project folder…", self.open_project_folder, None),
+            ("Save all project files", self.save_project, "Ctrl+S"),
+            ("Save project as…", self.save_project_as, None),
             ("Load firmware ELF / UF2…", self.open_firmware, "Ctrl+L"),
             ("Open source…", self.open_source, None),
             ("Save source as…", self.save_source, "Ctrl+Shift+S"),

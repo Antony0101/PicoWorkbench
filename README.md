@@ -61,8 +61,9 @@ and troubleshooting. Native Windows and macOS builds are not validated.
 3. Choose **Debug**, then **Logic analyzer** in the output area, to inspect GPIO25.
 4. Press **F6 / Pause** before editing the circuit. Right-click to add components
    or click two ports to wire them; use **Apply circuit + Reset** to apply wiring.
-5. Save the project with **Ctrl+S**. It includes the circuit and source buffer;
-   exporting runtime flash and saving a host source file are separate actions.
+5. Save all project files with **Ctrl+S**. Choose a folder for the circuit,
+   source, firmware and linker files; later saves update the same folder.
+   Export modified runtime flash separately.
 
 The **Circuit**, **Code** and **Debug** tabs change the layout. **Ctrl+J** toggles
 docked output. Use **↗** or **View → Panels** to open a tool in another window;

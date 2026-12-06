@@ -153,17 +153,66 @@ def test_save_cancel_failure_and_close_leave_work_available(window,app,tmp_path,
     monkeypatch.setattr(QMessageBox,'warning',lambda *a,**k:QMessageBox.StandardButton.Cancel)
     assert not window.close()
     assert window.thread.isRunning() and window.document_dirty
-    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *a,**k:('', ''))
+    monkeypatch.setattr(QFileDialog,'getExistingDirectory',lambda *a,**k:'')
     assert window.save_project() is False
     assert window.document_dirty
-    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *a,**k:(str(tmp_path/'missing'/'p.json'),''))
+    monkeypatch.setattr(QFileDialog,'getExistingDirectory',lambda *a,**k:str(tmp_path/'missing'))
     assert window.save_project() is False
     assert window.document_dirty
-    monkeypatch.setattr(QFileDialog,'getSaveFileName',lambda *a,**k:(str(tmp_path/'p.json'),''))
+    destination = tmp_path/'saved'
+    destination.mkdir()
+    monkeypatch.setattr(QFileDialog,'getExistingDirectory',lambda *a,**k:str(destination))
     assert window.save_project()
     assert not window.document_dirty
-    assert Project.load(tmp_path/'p.json').source_text==window.editor.toPlainText()
-    assert window.source_saved!=window.editor.toPlainText()  # Embedded project save is separate from source-file save.
+    saved = Project.load(destination)
+    assert saved.resolve(saved.source).read_text()==window.editor.toPlainText()
+    assert window.source_saved==window.editor.toPlainText()
+    assert window.source_path==destination/'main.c'
+    assert not window.circuit_pending
+    # Later saves update the same files without asking for a directory again.
+    def unexpected_picker(*args, **kwargs):
+        pytest.fail('Saving an existing project must reuse its folder')
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', unexpected_picker)
+    window.editor.insertPlainText('// second save\n')
+    assert window.save_project()
+    assert (destination/'main.c').read_text()==window.editor.toPlainText()
+
+
+def test_saved_folder_reopens_external_source_edits_and_runs_firmware(window, app, tmp_path, monkeypatch):
+    folder = tmp_path/'project'
+    folder.mkdir()
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **k: str(folder))
+    assert window.save_project()
+    text = window.editor.toPlainText() + '\n/* edited outside the app */\n'
+    (folder/'main.c').write_text(text)
+    reopened = Window(folder, settings=QSettings(str(tmp_path/'reopened.ini'), QSettings.IniFormat))
+    try:
+        wait(app, lambda: reopened.state is not None and not reopened.busy)
+        assert reopened.editor.toPlainText() == text
+        assert reopened.source_path == folder/'main.c'
+        assert reopened.state.loaded and not reopened.document_dirty
+        reopened.send('run')
+        wait(app, lambda: reopened.state.instructions > 0)
+    finally:
+        reopened._closing = True
+        reopened.close()
+        app.processEvents()
+
+
+def test_folder_save_protects_external_changes_and_save_as_preserves_both(window, tmp_path, monkeypatch):
+    folder, copy = tmp_path/'project', tmp_path/'copy'
+    folder.mkdir(); copy.mkdir()
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **k: str(folder))
+    assert window.save_project()
+    (folder/'main.c').write_text('external source')
+    window.editor.insertPlainText('// editor changes\n')
+    assert not window.save_project()
+    assert window.document_dirty and (folder/'main.c').read_text() == 'external source'
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **k: str(copy))
+    assert window.save_project_as()
+    assert window.project.path == copy/'circuit.json'
+    assert (copy/'main.c').read_text() == window.editor.toPlainText()
+    assert (folder/'main.c').read_text() == 'external source'
 
 
 def test_bad_project_replacement_keeps_document_and_main_thread(window,app,tmp_path,monkeypatch):

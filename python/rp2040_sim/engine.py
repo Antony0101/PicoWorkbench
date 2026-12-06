@@ -3,6 +3,10 @@ from dataclasses import dataclass
 from enum import IntEnum
 from pathlib import Path
 
+# Load Unicorn from the active Python environment before the linked extension.
+# Editable installs cannot use the extension's site-packages-relative RUNPATH.
+import unicorn as _unicorn
+
 from ._native import ffi, lib
 
 

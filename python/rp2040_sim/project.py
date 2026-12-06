@@ -45,6 +45,7 @@ class Project:
     path: Path | None = field(default=None, repr=False)
     build_startup: str | None = None
     sdk_project: SdkProjectSpec | None = None
+    folder_project: bool = False
 
     @property
     def build_mode(self):
@@ -153,6 +154,8 @@ class Project:
             f"{c.id}:{pin}" for c in self.components for pin in PINS.get(c.kind, ())}
 
     def validate(self):
+        if not isinstance(self.folder_project, bool):
+            raise ValueError('Invalid project folder flag')
         if self.sdk_project is not None:
             if not isinstance(self.sdk_project, SdkProjectSpec):
                 raise ValueError('Invalid SDK project binding')
@@ -221,7 +224,7 @@ class Project:
             result.setdefault(find(e), set()).add(e)
         return list(result.values())
 
-    def save(self, path: Path):
+    def _document(self, path: Path):
         self.validate()
         path = path.resolve()
         paths = {}
@@ -236,26 +239,38 @@ class Project:
                     "components": [asdict(c) for c in self.components], "wires": self.wires}
         if self.build_startup is not None:
             document['build_startup'] = self.build_startup
+        if self.folder_project:
+            document['folder_project'] = True
         if self.sdk_project is not None:
             document['sdk_project'] = asdict(self.sdk_project)
             document['sdk_project']['root'] = os.path.relpath(self.resolve(self.sdk_project.root), path.parent)
+        return document
+
+    def save(self, path: Path):
+        path = path.resolve()
+        document = self._document(path)
         temporary = path.with_suffix(path.suffix + ".tmp")
         temporary.write_text(json.dumps(document, indent=2) + "\n")
         temporary.replace(path)
+        self._saved(document, path)
+
+    def _saved(self, document, path):
         self.path = path
-        for key, value in paths.items():
-            setattr(self, key, value)
+        for key in ("firmware", "source", "linker", "bootrom"):
+            setattr(self, key, document[key])
         if self.sdk_project is not None:
             self.sdk_project.root = document['sdk_project']['root']
 
     @classmethod
     def load(cls, path: Path):
+        if path.is_dir():
+            path = path / 'circuit.json'
         if path.stat().st_size > 1_000_000:
             raise ValueError("Project file is too large")
         d = json.loads(path.read_text())
         if not isinstance(d, dict) or d.get("schema") != SCHEMA or d.get("board") != "pico":
             raise ValueError("Unsupported project schema or board")
-        allowed = {"schema", "board", "name", "clock_hz", "startup", "build_startup", "bootrom", "firmware", "source", "source_text", "linker", "builtin", "components", "wires", "sdk_project"}
+        allowed = {"schema", "board", "name", "clock_hz", "startup", "build_startup", "bootrom", "firmware", "source", "source_text", "linker", "builtin", "components", "wires", "sdk_project", "folder_project"}
         if set(d) - allowed:
             raise ValueError("Unknown project fields")
         try:
@@ -263,6 +278,7 @@ class Project:
                           source=d.get("source", ""), linker=d.get("linker", ""),
                           builtin=d.get("builtin", "blink"),
                           source_text=d.get("source_text"),
+                          folder_project=d.get('folder_project', False),
                           clock_hz=d.get("clock_hz", 1_000_000),
                           startup=d.get("startup", "direct"),
                           build_startup=d.get('build_startup'),

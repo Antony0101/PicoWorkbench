@@ -58,8 +58,9 @@ Use the workspace tabs to change the layout. **↗** opens a panel in a separate
 window without starting another chip. **View → Panels** finds detached tools;
 **View → Reset layout** returns them all to the main window.
 
-Save circuit/source work with **Ctrl+S**. **Ctrl+Shift+S** writes a separate host
-source file. Runtime flash/files require a separate export. The
+Save all project files with **Ctrl+S** and choose a folder on the first save.
+Later saves update the circuit and source files in that folder.
+**Ctrl+Shift+S** saves another source copy. Runtime flash/files require a separate export. The
 [desktop guide](desktop.md) explains circuit changes, save prompts and debugging.
 
 You can also check the engine without a display:

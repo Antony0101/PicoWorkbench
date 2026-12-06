@@ -474,29 +474,84 @@ class Workflow:
     def open_project(self):
         name, _ = QFileDialog.getOpenFileName(self, 'Open project', '', 'Circuit projects (*.json)')
         if name:
-            try:
-                project = Project.load(Path(name))
-                text = project.source_text if project.source_text is not None else project.resolve(project.source).read_text() if project.source and project.resolve(project.source).is_file() else '' if project.sdk_project else demo.source(project.builtin)
-                self.replace_document(project, text)
-            except (OSError, ValueError) as error:
-                self.error(str(error))
+            self.open_project_path(Path(name))
 
-    def save_project(self):
-        name, _ = QFileDialog.getSaveFileName(self, 'Save project', str(self.project.path or 'circuit.json'), 'Circuit projects (*.json)')
-        if not name:
-            return False
+    def open_project_folder(self):
+        name = QFileDialog.getExistingDirectory(self, 'Open project folder')
+        if name:
+            self.open_project_path(Path(name))
+
+    def open_project_path(self, path):
         try:
-            project = deepcopy(self.project)
-            project.source_text = self.editor.toPlainText()
-            project.save(Path(name))
+            project = Project.load(path)
+            if project.folder_project and project.source:
+                text = project.resolve(project.source).read_text()
+            else:
+                text = project.source_text if project.source_text is not None else project.resolve(project.source).read_text() if project.source and project.resolve(project.source).is_file() else '' if project.sdk_project else demo.source(project.builtin)
+            self.replace_document(project, text)
+        except (OSError, ValueError) as error:
+            self.error(str(error))
+
+    def save_project(self, *, save_as=False):
+        if self.build_thread is not None:
+            self.error('Finish the build before saving project files.')
+            return False
+        if self.project.folder_project and self.project.path and not save_as:
+            folder = self.project.path.parent
+        else:
+            initial = (self.project.path.parent if self.project.path else
+                       self.project.resolve(self.project.sdk_project.root) if self.project.sdk_project else Path.cwd())
+            name = QFileDialog.getExistingDirectory(self, 'Save all project files in folder', str(initial))
+            if not name:
+                return False
+            folder = Path(name).resolve()
+            destination = folder / 'circuit.json'
+            if destination.exists() and destination != self.project.path:
+                answer = QMessageBox.question(self, 'Replace saved project?',
+                    'This folder already contains a circuit.json. Replace its saved project files?',
+                    QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel,
+                    QMessageBox.StandardButton.Cancel)
+                if answer != QMessageBox.StandardButton.Save:
+                    return False
+        try:
+            from ..project_files import save_folder
+            from ..sdk_projects import digest
+            old_root = self.project.resolve(self.project.sdk_project.root).resolve() if self.project.sdk_project else None
+            # Protect disk edits when updating the active source in place.
+            if old_root is not None:
+                in_place = old_root == folder
+            else:
+                in_place = bool(self.project.folder_project and self.project.path and self.project.path.parent == folder or
+                                self.source_path and self.source_path == folder / self.source_path.name)
+            if in_place and self.source_path and self.source_path.is_file():
+                changed = (digest(self.source_path) != self.sdk_disk_hash if self.project.sdk_project else
+                           self.source_path.read_text() != self.source_saved)
+                if changed:
+                    raise ValueError('The source changed on disk. Reopen it or use Save project as… to keep a copy.')
+            applied = not self.circuit_pending
+            text = self.editor.toPlainText()
+            project = save_folder(self.project, folder, text)
             self.project = project
             self.scene.project = project
-            self.saved_document = fingerprint(project, self.editor.toPlainText())
+            self.source_path = project.resolve(project.source).resolve() if project.source else None
+            self.source_saved = text
+            self.device_source_path = self.device_source_saved = None
+            self.sdk_disk_hash = digest(self.source_path) if self.source_path else None
+            if old_root is not None and old_root != folder:
+                self.invalidate_sdk()
+            self.refresh_sdk_controls()
+            if applied:
+                self.applied = fingerprint(project, circuit=True)
+            self.saved_document = fingerprint(project, text)
             self.document_changed()
+            self.statusBar().showMessage(f'Saved project files in {folder}', 5000)
             return True
         except (OSError, ValueError) as error:
             self.error(str(error))
             return False
+
+    def save_project_as(self):
+        return self.save_project(save_as=True)
 
     def open_source(self):
         filters = 'Project source (*.c *.h *.S *.hpp);;All files (*)' if self.project.sdk_project else 'Source (*.c *.py)'

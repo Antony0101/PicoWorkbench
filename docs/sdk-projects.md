@@ -82,11 +82,19 @@ UART/runtime output. The source tree may be read-only if you do not save edits.
 
 ## Source saving and debugging
 
-**Save source** writes the active project file atomically, with an external-change
-check. **Ctrl+S** saves the circuit JSON and embedded recovery buffer; it does not
-write the CMake source tree. **Ctrl+Shift+S** writes a host copy without changing
-the imported file binding. File switches offer Save/Discard/Cancel. A recovery
-buffer that differs from disk must be resolved before overwriting disk source.
+**Ctrl+S** saves the circuit and active source together in a project folder.
+Select the existing CMake root to save in place, or choose another folder to copy
+the source tree, including CMake files, headers and nested source directories.
+The copied tree becomes the attached project; configure it again before building.
+Generated build directories, Git history, virtual environments and local tool
+installations are excluded. External CMake dependencies remain external references;
+the selected editable source must be inside the CMake root for a folder save.
+Subsequent saves reuse the folder and protect active source files changed on disk.
+
+**Save source** writes only the active project file atomically, with an
+external-change check. **Ctrl+Shift+S** writes a host copy without changing the
+imported file binding. File switches offer Save/Discard/Cancel. A recovery buffer
+from an older JSON project must be resolved before overwriting changed disk source.
 
 During builds, typing/undo remain available; GUI source-file writes are disabled.
 Edits in the buffer belong to the next build. A build manifest records the ELF,

@@ -389,8 +389,9 @@ def test_gui_execution_controls_and_saved_clock(app, tmp_path, monkeypatch):
         assert window.run_n_button.isEnabled()
         assert window.clock_button.isEnabled()
         assert "0.1× playback" in window.status.text()
-        destination = tmp_path / "slow.json"
-        monkeypatch.setattr(QFileDialog, "getSaveFileName", lambda *a: (str(destination), ""))
+        destination = tmp_path / "slow"
+        destination.mkdir()
+        monkeypatch.setattr(QFileDialog, "getExistingDirectory", lambda *a: str(destination))
         window.save_project()
         assert Project.load(destination).clock_hz == 100_000
     finally:

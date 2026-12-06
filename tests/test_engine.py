@@ -1,4 +1,7 @@
+import os
 import struct
+import subprocess
+import sys
 
 import pytest
 
@@ -10,6 +13,18 @@ from conftest import make_elf
 def run_to(engine, deadline):
     while engine.snapshot().time_ns < deadline:
         assert engine.run(deadline) in (Stop.BUDGET, Stop.DEADLINE)
+
+
+def test_cli_starts_without_library_path_overrides(tmp_path):
+    env = os.environ.copy()
+    for name in ("LD_LIBRARY_PATH", "LD_PRELOAD", "LIBUNICORN_PATH"):
+        env.pop(name, None)
+    result = subprocess.run(
+        [sys.executable, "-I", "-m", "rp2040_sim", "run", "--duration-ms", "1"],
+        cwd=tmp_path, env=env, capture_output=True, text=True, timeout=30,
+    )
+    assert result.returncode == 0, result.stderr
+    assert "RP2040 simulator ready" in result.stdout
 
 
 def test_real_demo_gpio_uart_and_reset(engine):

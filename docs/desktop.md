@@ -125,10 +125,25 @@ details, setup help and flash export.
 
 ## Save and close
 
-Ctrl+S saves project JSON, including the source buffer and circuit. Ctrl+Shift+S
-saves the source file separately. A modified marker compares content with the
-saved project; undoing to saved content clears it. Close/project replacement offers
-Save/Discard/Cancel. Canceled or failed saves leave the document available.
+**Ctrl+S** saves all project files. On the first save, select a project folder
+or create one in the folder picker. A C demo produces `circuit.json`, `main.c`,
+`firmware.elf` and `direct.ld`; MicroPython uses `main.py` and `firmware.uf2`.
+An existing source filename is preserved. Configured firmware, linker and ROM
+files are copied into the folder and referenced with relative paths.
+Subsequent Ctrl+S presses update that folder without opening another dialog.
+Saving preserves the last firmware build; use **F7** to compile source changes.
+
+Use **File → Save project as…** to copy the project to another folder, and
+**File → Open project folder…** to reopen it. **Ctrl+O** can still open its
+`circuit.json`, including older standalone JSON projects. Saving an older project
+with Ctrl+S creates the folder layout. Reopening a folder reads its source file,
+so edits made in another editor appear in the app. Conflicting disk edits are
+preserved; reopen the source or save the editor version in another project folder.
+
+**Ctrl+Shift+S** saves a separate source copy. A modified marker compares content
+with the saved project; undoing to saved content clears it. Close/project
+replacement offers Save/Discard/Cancel. Canceled or failed saves leave the document
+available; a failed replacement restores previously saved project files.
 
 Runtime flash is a separate artifact. A changed MicroPython filesystem is not
 stored in project JSON. Export it from File or the error-recovery controls. Closing

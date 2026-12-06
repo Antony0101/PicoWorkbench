@@ -169,8 +169,11 @@ def test_recovered_buffer_never_overwrites_external_disk_edits(view, project_roo
     recovered = view.editor.toPlainText()
     circuit = tmp_path / 'saved/circuit.json'
     circuit.parent.mkdir()
-    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *a, **k: (str(circuit), 'JSON'))
-    assert view.save_project()
+    # Legacy JSON projects can still contain a recovery buffer separate from disk.
+    from copy import deepcopy
+    legacy = deepcopy(view.project)
+    legacy.source_text = recovered
+    legacy.save(circuit)
     source.write_text('external replacement\n')
     reopened = Window(circuit, settings=QSettings(str(tmp_path / 'reopened.ini'), QSettings.IniFormat))
     try:
@@ -183,6 +186,29 @@ def test_recovered_buffer_never_overwrites_external_disk_edits(view, project_roo
         reopened._closing = True
         reopened.close()
         app.processEvents()
+
+
+def test_save_all_copies_sdk_tree_and_reuses_the_folder(view, project_root, tmp_path, monkeypatch):
+    view.open_sdk_project(project_root)
+    assert view.open_sdk_source(project_root/'main.c')
+    view.editor.insertPlainText('/* saved with circuit */\n')
+    destination = tmp_path/'saved project'
+    destination.mkdir()
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **k: str(destination))
+    assert view.save_project()
+    assert view.source_path == destination/'main.c'
+    assert (destination/'main.c').read_text() == view.editor.toPlainText()
+    assert (destination/'other.c').read_text() == (project_root/'other.c').read_text()
+    assert (destination/'CMakeLists.txt').read_bytes() == (project_root/'CMakeLists.txt').read_bytes()
+    assert (project_root/'main.c').read_text() == 'int value = 1;\n'
+    assert view.project.resolve(view.project.sdk_project.root) == destination
+    view.editor.insertPlainText('/* next edit */\n')
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **k: pytest.fail('unexpected picker'))
+    assert view.save_project()
+    assert view.source_saved == (destination/'main.c').read_text() == view.editor.toPlainText()
+    (destination/'main.c').write_text('external change')
+    assert not view.save_project()
+    assert (destination/'main.c').read_text() == 'external change'
 
 
 def test_missing_imported_artifact_opens_unloaded_without_bundled_fallback(app, tmp_path, monkeypatch):

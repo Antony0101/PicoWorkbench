@@ -184,11 +184,13 @@ def test_editor_undo_find_and_session_shortcuts_are_scoped(app, windows, monkeyp
     QTest.keyClick(modal, Qt.Key.Key_F7)
     assert calls == [0, 1]
     modal.close()
-    destination = tmp_path/'saved.json'
-    monkeypatch.setattr(QFileDialog, 'getSaveFileName', lambda *a, **kw: (str(destination), ''))
+    destination = tmp_path/'saved'
+    destination.mkdir()
+    monkeypatch.setattr(QFileDialog, 'getExistingDirectory', lambda *a, **kw: str(destination))
     focus(app, first, first.editor)
     QTest.keyClick(first.editor, Qt.Key.Key_S, Qt.KeyboardModifier.ControlModifier)
-    assert Project.load(destination).source_text == first.editor.toPlainText()
+    saved = Project.load(destination)
+    assert saved.resolve(saved.source).read_text() == first.editor.toPlainText()
     assert not first.document_dirty
     # Returning the editor keeps undo and selection in the same document.
     first.editor.selectAll()

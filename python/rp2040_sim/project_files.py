@@ -1,0 +1,120 @@
+"""Save editable projects and their local artifacts in a selected directory."""
+from copy import deepcopy
+from pathlib import Path
+from tempfile import TemporaryDirectory
+import json
+import os
+import shutil
+
+from . import demo
+
+
+EXCLUDED = {'.git', '.venv', '.tools', '__pycache__', '.pytest_cache', 'build', 'dist',
+            'CMakeFiles'}
+
+
+def _tree_files(root, destination):
+    for directory, names, files in os.walk(root):
+        directory = Path(directory)
+        names[:] = [name for name in names if name not in EXCLUDED and
+                    not name.startswith(('cmake-build-', '.picoworkbench-save-')) and
+                    not (directory / name / 'CMakeCache.txt').is_file() and
+                    not (directory / name).is_symlink() and
+                    (directory / name).resolve() != destination]
+        for name in files:
+            if name == '.git':
+                continue
+            path = directory / name
+            yield path.relative_to(root), path.read_bytes()
+
+
+def _write_files(folder, files):
+    """Stage all writes before replacement; restore previous files on failure."""
+    with TemporaryDirectory(prefix='.picoworkbench-save-', dir=folder) as temporary:
+        stage = Path(temporary)
+        pending = []
+        for relative, data in files.items():
+            target = folder / relative
+            if target.is_symlink() or not target.resolve().is_relative_to(folder):
+                raise ValueError(f'Project file points outside the selected folder: {relative}')
+            if target.exists() and target.read_bytes() == data:
+                continue
+            staged, backup = stage / 'new' / relative, stage / 'old' / relative
+            staged.parent.mkdir(parents=True, exist_ok=True)
+            staged.write_bytes(data)
+            existed = target.exists()
+            if existed:
+                backup.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(target, backup)
+                shutil.copymode(target, staged)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            pending.append((target, staged, backup, existed))
+        committed = []
+        try:
+            for item in pending:
+                target, staged, _, _ = item
+                os.replace(staged, target)
+                committed.append(item)
+        except OSError:
+            for target, _, backup, existed in reversed(committed):
+                if existed:
+                    os.replace(backup, target)
+                else:
+                    target.unlink()
+            raise
+
+
+def save_folder(project, folder, source_text):
+    """Return a saved copy, leaving the current project intact on failure."""
+    project.validate()
+    folder = Path(folder).resolve()
+    if not folder.is_dir():
+        raise ValueError('Choose an existing project folder, or create one in the folder picker.')
+    saved = deepcopy(project)
+    files = {}
+    source = project.resolve(project.source).resolve() if project.source else None
+    if project.folder_project and project.path and project.path.parent != folder:
+        files.update(_tree_files(project.path.parent, folder))
+    if project.sdk_project:
+        root = project.resolve(project.sdk_project.root).resolve()
+        if not (root / 'CMakeLists.txt').is_file():
+            raise ValueError('The attached SDK project is missing its CMakeLists.txt.')
+        if source and not source.is_relative_to(root):
+            raise ValueError('Select a source inside the SDK project before saving a project folder.')
+        if root != folder:
+            files.update(_tree_files(root, folder))
+        saved.sdk_project.root = str(folder)
+        relative_source = source.relative_to(root) if source else None
+    else:
+        if source and project.folder_project and project.path and source.is_relative_to(project.path.parent):
+            relative_source = source.relative_to(project.path.parent)
+        else:
+            relative_source = Path(source.name if source else 'main.py' if project.builtin == 'micropython' else 'main.c')
+    if relative_source is not None:
+        files[relative_source] = source_text.encode('utf-8')
+        saved.source = str(folder / relative_source)
+    else:
+        saved.source = ''
+    saved.source_text = None if relative_source is not None else source_text
+
+    for key, default in (('firmware', 'firmware'), ('linker', 'direct'), ('bootrom', 'bootrom')):
+        value = getattr(project, key)
+        if value:
+            original = project.resolve(value)
+            relative = Path(default + original.suffix)
+            files[relative] = original.read_bytes()
+            setattr(saved, key, str(folder / relative))
+        elif key == 'firmware' and not project.sdk_project:
+            relative = Path('firmware.uf2' if project.builtin == 'micropython' else 'firmware.elf')
+            files[relative] = demo.image(project.builtin)
+            saved.firmware = str(folder / relative)
+        elif key == 'linker' and not project.sdk_project and project.build_mode == 'direct':
+            files[Path('direct.ld')] = demo.linker().encode('utf-8')
+            saved.linker = str(folder / 'direct.ld')
+    saved.folder_project = True
+    path = folder / 'circuit.json'
+    document = saved._document(path)
+    files[Path('circuit.json')] = (json.dumps(document, indent=2) + '\n').encode('utf-8')
+    _write_files(folder, files)
+    saved._saved(document, path)
+    return saved
