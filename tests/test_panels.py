@@ -72,7 +72,7 @@ def test_all_panels_keep_identity_and_return_in_original_order(app, windows):
     state, dirty = view.state, view.document_dirty
     worker, assistance = view.worker, view.assistance
     keys = list(manager.panels)
-    assert len(keys) == 15
+    assert len(keys) == 16
     widgets = {key: p.widget for key, p in manager.panels.items()}
     for key in keys:
         manager.detach(key)
@@ -85,14 +85,14 @@ def test_all_panels_keep_identity_and_return_in_original_order(app, windows):
     assert view.tabs.count() == view.inspector.count() == 0
     assert not view.output_action.isEnabled() and not view.inspector_action.isEnabled()
     assert not view.tabs.isVisible() and not view.inspector_panel.isVisible()
-    for name in ('Code', 'Debug', 'Circuit'):
+    for name in ('Code', 'Runner', 'Info', 'Circuit'):
         view.select_workspace(name)
         assert all(p.host.isVisible() and p.widget.isVisible() for p in manager.panels.values())
         assert manager.placeholder.isVisible() == (name == 'Code')
     # Redocking in a different order must restore fixed home order.
     for key in keys[::2] + keys[1::2]:
         manager.dock(key, reveal=False)
-    for home in (manager.output_home, manager.inspector_home):
+    for home in (manager.output_home, manager.inspector_home, manager.info_home):
         assert [home.tabs.widget(i) for i in range(home.tabs.count())] == [p.widget for p in home.order]
     assert view.editor.document() is document and view.editor.toPlainText() == source
     assert view.worker is worker and view.assistance is assistance
@@ -109,12 +109,12 @@ def test_close_reveals_home_and_reset_preserves_source_and_captures(app, windows
     assert view.editor.document() is document and view.editor.toPlainText() == text
     view.panels.detach('cpu')
     view.panels.panels['cpu'].host.close()
-    assert view.current_workspace == 'Debug' and view.inspector.currentWidget() is view.panels.panels['cpu'].widget
+    assert view.current_workspace == 'Runner' and view.inspector.currentWidget() is view.panels.panels['cpu'].widget
     view.select_workspace('Circuit')
     view.panels.detach('serial')
     view.serial.setPlainText('captured output')
     view.panels.panels['serial'].host.close()
-    assert view.current_workspace == 'Circuit' and view.serial.isVisible()
+    assert view.current_workspace == 'Runner' and view.serial.isVisible()
     assert view.output_action.isChecked()
     view.panels.detach('serial')
     view.panels.detach('editor')
@@ -224,7 +224,7 @@ def test_output_focus_cannot_undo_the_circuit(app, windows):
 def test_controls_context_menus_and_dynamic_inspector_selector(app, windows):
     view = windows()
     manager = view.panels
-    view.select_workspace('Debug')
+    view.select_workspace('Runner')
     view.inspector_choice.setCurrentIndex(view.inspector_choice.findData('memory'))
     assert view.inspector.currentWidget() is manager.panels['memory'].widget
     button = view.inspector_header.itemAt(1).widget()
@@ -253,13 +253,13 @@ def test_controls_context_menus_and_dynamic_inspector_selector(app, windows):
     menu.actions()[0].trigger()
     menu.close()
     assert manager.panels['logic'].host is not None
-    assert len([a for a in view.panels_menu.actions() if a.menu()]) == 15
+    assert len([a for a in view.panels_menu.actions() if a.menu()]) == 16
 
 
 def test_preferences_restore_panels_selection_and_geometry(app, windows, tmp_path):
     settings = QSettings(str(tmp_path/'shared.ini'), QSettings.Format.IniFormat)
     view = windows(settings=settings)
-    view.select_workspace('Debug')
+    view.select_workspace('Runner')
     for key in ('editor', 'plot', 'memory'):
         view.panels.detach(key)
         view.panels.panels[key].host.resize(740, 520)
@@ -269,7 +269,7 @@ def test_preferences_restore_panels_selection_and_geometry(app, windows, tmp_pat
     view.close()
     app.processEvents()
     reopened = windows(settings=settings)
-    assert reopened.current_workspace == 'Debug'
+    assert reopened.current_workspace == 'Runner'
     assert {p.key for p in reopened.panels.panels.values() if p.host} == {'editor', 'plot', 'memory'}
     assert reopened.panels.selected(reopened.panels.output_home) == 'bus'
     assert reopened.panels.selected(reopened.panels.inspector_home) == 'pio'

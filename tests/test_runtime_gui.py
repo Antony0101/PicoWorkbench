@@ -42,13 +42,13 @@ def test_runtime_layout_views_oled_add_and_preferences(app, tmp_path):
         window.select_component(component.id)
         assert window.property_address.minimum()==0x3c and window.property_address.maximum()==0x3d
         text=window.editor.toPlainText()
-        for name in ('Code','Circuit','Debug'):
+        for name in ('Code','Circuit','Runner','Info'):
             window.select_workspace(name)
             assert window.editor.toPlainText()==text
-        window.select_workspace('Code'); window.output_action.setChecked(True)
+        window.select_workspace('Runner'); window.output_action.setChecked(True)
         for view in (window.plotter, window.bus_inspector, window.files_panel):
             window.tabs.setCurrentWidget(view); app.processEvents()
-            assert window.editor.isVisible() and view.isVisible()
+            assert not window.editor.isVisible() and view.isVisible()
             assert window.minimumSizeHint().width()<=1366 and window.minimumSizeHint().height()<=768
         assert not window.files_panel.refresh_button.isEnabled()
     finally:

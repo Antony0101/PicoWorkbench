@@ -9,7 +9,7 @@ physical board or cross compiler for that first run.
 | Guide | What it covers |
 | --- | --- |
 | [Getting started](getting-started.md) | Fresh Linux installation, first run, optional tools and WSLg troubleshooting |
-| [Desktop workflow](desktop.md) | Circuit/Code/Debug layouts, detachable panels, wiring, saving, debugging and traces |
+| [Desktop workflow](desktop.md) | Circuit/Code/Runner/Info views, detachable panels, wiring, saving, debugging and traces |
 | [Code editor](editor.md) | Editing, search, Problems, shortcuts and local C/MicroPython language services |
 | [Pico SDK projects](sdk-projects.md) | Managed SDK installation/removal, CMake targets, multi-file builds and source provenance |
 | [Examples and CLI](examples.md) | Bundled projects, expected results, custom firmware, traces and replay |

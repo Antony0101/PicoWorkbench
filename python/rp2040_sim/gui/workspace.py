@@ -5,7 +5,10 @@ from PySide6.QtCore import QSettings, QTimer, Qt
 from PySide6.QtGui import QFont, QColor, QPen
 from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDialogButtonBox,
     QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton,
-    QSpinBox, QVBoxLayout, QWidget)
+    QSpinBox, QVBoxLayout, QWidget, QScrollArea)
+
+from ..project import PINS
+from .canvas import PART_NAMES
 
 
 class Workspace:
@@ -28,6 +31,7 @@ class Workspace:
         self.view.duplicate_requested.connect(self.duplicate_selected)
         self.view.nudge_requested.connect(self.nudge_selected)
         self.scene.pending_changed.connect(self.connection_status.setText)
+        self.scene.pending_changed.connect(lambda: self.cancel_wire_button.setVisible(self.scene.pending is not None))
         self.workspace_tabs.currentChanged.connect(
             lambda index: self.set_workspace(self.workspace_tabs.tabText(index)))
         self.inspector.tabBar().hide()
@@ -40,12 +44,32 @@ class Workspace:
 
     def make_properties(self):
         panel = QWidget()
-        layout = QVBoxLayout(panel)
+        panel.setMinimumWidth(290)
+        outer = QVBoxLayout(panel)
+        self.properties_header = QHBoxLayout()
+        title = QLabel('COMPONENT DETAILS')
+        title.setObjectName('sectionTitle')
+        self.properties_header.addWidget(title, 1)
+        outer.addLayout(self.properties_header)
+        self.circuit_summary = QLabel()
+        self.circuit_summary.setWordWrap(True)
+        outer.addWidget(self.circuit_summary)
+        scroll = QScrollArea()
+        scroll.setWidgetResizable(True)
+        scroll.setStyleSheet('QScrollArea { border: 0; }')
+        content = QWidget()
+        layout = QVBoxLayout(content)
+        layout.setContentsMargins(0, 4, 4, 4)
+        scroll.setWidget(content)
+        outer.addWidget(scroll, 1)
         self.component_choice = QComboBox()
         self.component_choice.setAccessibleName('Selected component')
         self.component_choice.currentTextChanged.connect(self.select_component)
         layout.addWidget(self.component_choice)
-        form = QFormLayout()
+        self.component_summary = QLabel('Select a component to inspect its ports and connections.')
+        self.component_summary.setWordWrap(True)
+        layout.addWidget(self.component_summary)
+        self.property_form = form = QFormLayout()
         self.property_label = QLineEdit()
         self.property_address = QSpinBox()
         self.property_address.setRange(8, 119)
@@ -62,40 +86,48 @@ class Workspace:
         self.endpoint_choice.currentTextChanged.connect(self.inspect_port)
         layout.addWidget(self.endpoint_choice)
         row = QHBoxLayout()
-        self.connect_button = QPushButton('Connect / finish wire')
+        self.connect_button = QPushButton('Connect ports')
         self.connect_button.clicked.connect(lambda: self.scene.port_clicked(self.endpoint_choice.currentText()))
         self.disconnect_button = QPushButton('Disconnect')
         self.disconnect_button.clicked.connect(lambda: self.disconnect_port(self.endpoint_choice.currentText()))
         row.addWidget(self.connect_button)
         row.addWidget(self.disconnect_button)
         layout.addLayout(row)
-        cancel = QPushButton('Cancel wire · Esc')
+        self.cancel_wire_button = cancel = QPushButton('Cancel wire · Esc')
         cancel.clicked.connect(self.scene.cancel_connection)
+        cancel.hide()
         layout.addWidget(cancel)
         self.net_details = QPlainTextEdit()
         self.net_details.setReadOnly(True)
         self.net_details.setPlaceholderText('Select a port to inspect its connected net and logic state.')
         self.net_details.setAccessibleName('Selected net endpoints and logic state')
+        self.net_details.setMinimumHeight(110)
         layout.addWidget(self.net_details)
         move = QHBoxLayout()
+        self.component_edit_buttons = []
         for title, x, y in [('←', -16, 0), ('↑', 0, -16), ('↓', 0, 16), ('→', 16, 0)]:
             button = QPushButton(title)
+            button.setFixedWidth(48)
             button.setAccessibleName('Move component ' + {'←':'left','↑':'up','↓':'down','→':'right'}[title])
             button.clicked.connect(lambda checked=False, x=x, y=y: self.nudge_selected(x, y))
             move.addWidget(button)
+            self.component_edit_buttons.append(button)
+        move.addStretch()
         layout.addLayout(move)
         for title, callback in [('Duplicate component', self.duplicate_selected), ('Delete selected', self.delete_selected)]:
             button = QPushButton(title)
             button.clicked.connect(callback)
             layout.addWidget(button)
+            self.component_edit_buttons.append(button)
         return panel
 
     def refresh_properties(self):
+        self.circuit_summary.setText(f'RP2040 Pico · {len(self.project.components)} components · {len(self.project.wires)} connections')
         key = self.component_choice.currentText()
         endpoint = self.endpoint_choice.currentText()
         self.component_choice.blockSignals(True)
         self.component_choice.clear()
-        self.component_choice.addItems(['Select component…'] + [c.id for c in self.project.components])
+        self.component_choice.addItems(['Select component…', 'pico'] + [c.id for c in self.project.components])
         self.component_choice.setCurrentIndex(max(0, self.component_choice.findText(key)))
         self.component_choice.blockSignals(False)
         self.endpoint_choice.blockSignals(True)
@@ -117,15 +149,40 @@ class Workspace:
     def select_component(self, key, select=True):
         component = next((c for c in self.project.components if c.id == key), None)
         self.property_label.setText(component.label if component else '')
-        self.property_address.setEnabled(bool(component and component.kind in ('i2c_sensor', 'ssd1306') and not self.running))
+        self.update_property_enabled()
+        if component:
+            connections = [f'{a} ↔ {b}' for a, b in self.project.wires
+                           if any(endpoint.startswith(key + ':') for endpoint in (a, b))]
+            self.component_summary.setText(
+                f'{PART_NAMES.get(component.kind, component.kind)} · {key}\n'
+                f'Ports: {", ".join(PINS[component.kind])}\n\n' +
+                ('\n'.join(connections) if connections else 'No connections yet'))
+        elif key == 'pico':
+            self.component_summary.setText('RP2040 · dual Cortex-M0+\n30 logical GPIO ports · GP0–GP29\nSelect a port below to inspect or connect it.')
+        else:
+            self.component_summary.setText('Select a component to inspect its ports and connections.')
         if component:
             self.property_address.setRange(0x3c, 0x3d) if component.kind == 'ssd1306' else self.property_address.setRange(8, 119)
             self.property_address.setValue(component.address)
-        self.properties_apply.setEnabled(bool(component) and not self.running)
         if component and select:
             self.scene.clearSelection()
             self.scene.parts[key].setSelected(True)
+            self.endpoint_choice.setCurrentText(key + ':' + PINS[component.kind][0])
             self.view.ensureVisible(self.scene.parts[key])
+
+    def update_property_enabled(self):
+        component = next((c for c in self.project.components if c.id == self.component_choice.currentText()), None)
+        editable = self.scene.editable and not self.running and not self.busy
+        self.property_label.setEnabled(bool(component) and editable)
+        sensor = bool(component and component.kind in ('i2c_sensor', 'ssd1306'))
+        self.property_address.setEnabled(sensor and editable)
+        for field, visible in ((self.property_label, bool(component)), (self.property_address, sensor)):
+            field.setVisible(visible)
+            self.property_form.labelForField(field).setVisible(visible)
+        self.properties_apply.setEnabled(bool(component) and editable)
+        self.properties_apply.setVisible(bool(component))
+        for button in self.component_edit_buttons:
+            button.setEnabled(bool(component) and editable)
 
     def apply_properties(self):
         key = self.component_choice.currentText()
@@ -161,6 +218,7 @@ class Workspace:
         return self.workspace_tabs.tabText(self.workspace_tabs.currentIndex())
 
     def select_workspace(self, name):
+        name = 'Runner' if name == 'Debug' else name
         for index in range(self.workspace_tabs.count()):
             if self.workspace_tabs.tabText(index) == name:
                 self.workspace_tabs.setCurrentIndex(index)
@@ -170,36 +228,45 @@ class Workspace:
 
     def set_workspace(self, name):
         tabs_focused = self.workspace_tabs.hasFocus()
-        self.top_splitter.setVisible(name != 'Code')
-        self.inspector_action.setChecked(name != 'Code')
-        self.output_action.setChecked(name == 'Debug')
+        self.workspace_stack.setCurrentIndex(('Circuit', 'Code', 'Runner', 'Info').index(name))
+        self.scene.set_editable(name == 'Circuit')
+        self.top_splitter.setVisible(name == 'Runner')
         if name == 'Code':
-            self.vertical.setSizes([0, 700])
             if not tabs_focused and self.panels.panels['editor'].host is None:
                 self.editor.setFocus()
-        elif name == 'Debug':
-            self.vertical.setSizes([420, 260])
-            self.top_splitter.setSizes([650, 400])
-            cpu = self.panels.panels['cpu']
-            if cpu.host is None:
-                cpu.home.select(cpu)
-        else:
-            self.vertical.setSizes([500, 180])
-            self.top_splitter.setSizes([800, 330])
         self.panels.refresh()
-        QTimer.singleShot(0, self.view.fit_canvas)
+        if hasattr(self, 'sdk_controls'):
+            self.update_actions()
+        self.update_property_enabled()
+        if name in ('Circuit', 'Runner'):
+            QTimer.singleShot(0, self.view.fit_canvas if name == 'Circuit' else self.runner_view.fit_canvas)
+
+    def run_in_runner(self):
+        self.select_workspace('Runner')
+        self.send('run')
+
+    def show_runner_panel(self, group):
+        if self.current_workspace != 'Runner':
+            self.select_workspace('Runner')
+            (self.output_action if group == 'output' else self.inspector_action).setChecked(True)
+        self.panels.refresh()
+
+    def show_guide(self):
+        self.select_workspace('Info')
+        self.guide.show()
 
     def restore_preferences(self):
         try:
-            if self.settings.value('version', 0, int) == 1:
+            if self.settings.value('version', 0, int) in (1, 2):
                 preset = self.settings.value('workspace', 'Circuit')
-                if preset in ('Circuit', 'Code', 'Debug'):
+                preset = 'Runner' if preset == 'Debug' else preset
+                if preset in ('Circuit', 'Code', 'Runner', 'Info'):
                     self.select_workspace(preset)
                     self.set_workspace(preset)
                 geometry = self.settings.value('geometry')
                 if geometry is not None:
                     self.restoreGeometry(geometry)
-                for key, splitter in [('vertical', self.vertical), ('horizontal', self.top_splitter)]:
+                for key, splitter in [('vertical', self.vertical), ('horizontal', self.top_splitter), ('circuit_splitter', self.circuit_splitter)]:
                     state = self.settings.value(key)
                     if state is not None:
                         splitter.restoreState(state)
@@ -228,8 +295,9 @@ class Workspace:
         QTimer.singleShot(0, self.view.fit_canvas)
 
     def save_preferences(self):
-        for key, value in {'version':1, 'geometry':self.saveGeometry(),
+        for key, value in {'version':2, 'geometry':self.saveGeometry(),
             'vertical':self.vertical.saveState(), 'horizontal':self.top_splitter.saveState(),
+            'circuit_splitter':self.circuit_splitter.saveState(),
             'inspector':self.inspector_action.isChecked(), 'output':self.output_action.isChecked(),
             'advanced':self.advanced_action.isChecked(), 'guide':not self.guide.isHidden(),
             'font_size':self.editor.font().pointSize(),

@@ -150,7 +150,7 @@ class Part(QGraphicsObject):
             self.canvas_scene.moved.emit(self.component.id, self.pos().x(), self.pos().y())
 
     def mouseDoubleClickEvent(self, event):
-        if event.button() == Qt.MouseButton.LeftButton and not self.canvas_scene.running:
+        if event.button() == Qt.MouseButton.LeftButton and self.canvas_scene.editable and not self.canvas_scene.running:
             self.canvas_scene.edit_requested.emit(self.component.id)
         event.accept()
 
@@ -178,6 +178,7 @@ class CircuitScene(QGraphicsScene):
         self.pending = None
         self.highlighted = set()
         self.running = False
+        self.editable = True
         self.grid = False
         self.setBackgroundBrush(QColor("#101d25"))
         self.setSceneRect(0, 0, 1100, 850)
@@ -194,8 +195,8 @@ class CircuitScene(QGraphicsScene):
         self.pending = None
         self.highlighted = set()
         self.project = project
-        self.label("CIRCUIT WORKSPACE", 25, 10, 10, "#5dd7b5")
-        self.label("Right-click for actions · click two ports to wire · drag parts", 25, 35, 9)
+        self.canvas_title = self.label("CIRCUIT DESIGN", 25, 10, 10, "#5dd7b5")
+        self.canvas_hint = self.label("Right-click for actions · click two ports to wire · drag parts", 25, 35, 9)
         board = self.addRect(175, 95, 250, 635, QPen(QColor("#387969"), 2), QColor("#153d37"))
         board.setZValue(-1)
         self.label("RP2040", 247, 115, 19, "#d8f8eb")
@@ -236,11 +237,24 @@ class CircuitScene(QGraphicsScene):
         self.preview.setAcceptedMouseButtons(Qt.MouseButton.NoButton)
         self.addItem(self.preview)
         self.update_wires()
+        self.set_editable(self.editable)
+
+    def set_editable(self, editable):
+        self.editable = editable
+        if not editable:
+            self.cancel_connection()
+        for part in self.parts.values():
+            part.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, editable and not self.running)
+        if hasattr(self, 'canvas_title'):
+            self.canvas_title.setVisible(editable)
+            self.canvas_hint.setVisible(editable)
 
     def port_clicked(self, endpoint):
-        if self.running or endpoint not in self.ports:
+        if endpoint not in self.ports:
             return
         self.port_selected.emit(endpoint)
+        if self.running or not self.editable:
+            return
         if self.pending is None:
             self.pending = endpoint
             self.ports[endpoint].setPen(QPen(QColor("#fcdd8a"), 3))
@@ -284,7 +298,7 @@ class CircuitScene(QGraphicsScene):
             self.ports[f'pico:GP{p}'].setToolTip(f'pico:GP{p} · {snapshot.pin(p).name} · logical GPIO, not header number')
         self.onboard_led.setBrush(QColor(COLORS[snapshot.pin(25)]))
         for key, part in self.parts.items():
-            part.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, not running)
+            part.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, self.editable and not running)
             part.state = snapshot.pin(pins[key]) if key in pins else Drive.FLOATING
             part.device_text = (devices or {}).get(key, "No transfers")
             if key in (displays or {}):
@@ -331,6 +345,15 @@ class CircuitView(QGraphicsView):
         point = self.mapToScene(position)
         menu = QMenu(self)
         item = self.itemAt(position)
+        if not scene.editable:
+            if isinstance(item, Port):
+                copy_action(menu, 'Copy port name', item.endpoint)
+            menu.addAction('Fit circuit', self.fit_canvas)
+            menu.addAction('Reset zoom', self.resetTransform)
+            if self.simulation_actions:
+                menu.addSeparator()
+                menu.addActions(self.simulation_actions)
+            return menu
         # Ports take precedence over their containing component.
         part = item
         while part is not None and not isinstance(part, Part):
@@ -403,7 +426,9 @@ class CircuitView(QGraphicsView):
             super().wheelEvent(event)
 
     def keyPressEvent(self, event):
-        if event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
+        if not self.scene().editable:
+            super().keyPressEvent(event)
+        elif event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             self.delete_requested.emit()
         elif event.key() == Qt.Key.Key_Escape:
             self.scene().cancel_connection()

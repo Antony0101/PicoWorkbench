@@ -402,12 +402,14 @@ def test_code_workspace_output_keyboard_and_preferences(app, tmp_path, monkeypat
         QTest.keyClick(window.editor_pane.find_bar.find_text, Qt.Key.Key_Escape)
         assert window.editor_pane.find_bar.isHidden()
         window.output_action.setChecked(True)
-        window.tabs.setCurrentWidget(window.logs)
+        window.panels.reveal('build')
         app.processEvents()
-        assert window.editor.isVisible() and window.tabs.isVisible()
+        assert window.current_workspace == 'Info' and window.logs.isVisible()
+        assert not window.editor.isVisible() and not window.tabs.isVisible()
+        window.select_workspace('Code')
         window.editor.go_to_line(8, 5)
         position = window.editor.textCursor().position()
-        for mode in ('Debug', 'Circuit', 'Code'):
+        for mode in ('Runner', 'Info', 'Circuit', 'Code'):
             window.select_workspace(mode)
         assert window.editor.textCursor().position() == position
         assert window.editor.toPlainText() == original
@@ -445,10 +447,12 @@ def test_build_snapshot_and_current_compiler_problems(app, tmp_path, monkeypatch
         window.select_workspace('Code')
         original = window.editor.toPlainText()
         QTest.keyClick(window.editor, Qt.Key.Key_F7)
+        assert window.current_workspace == 'Code'
         window.editor.insertPlainText('// newer buffer\n')
         newer = window.editor.toPlainText()
         wait(app, lambda: window.build_thread is None and not window.busy and window.loaded_name.endswith('editor.elf'))
         assert window.loaded_source == original
+        assert window.current_workspace == 'Code'
         assert window.editor.toPlainText() == newer
         assert not window.source_matches('editor.c')
         window.editor.setPlainText('void reset_handler(void) { missing_name; }')
@@ -456,7 +460,7 @@ def test_build_snapshot_and_current_compiler_problems(app, tmp_path, monkeypatch
         wait(app, lambda: window.build_thread is None)
         assert any('missing_name' in item['message'] for item in window.editor_pane.build_diagnostics)
         assert window.editor.diagnostics
-        assert window.editor.isVisible() and window.tabs.isVisible()
+        assert window.editor.isVisible() and not window.tabs.isVisible()
         window.editor.set_execution(1)
         window.editor.insertPlainText('// newer again\n')
         assert window.editor.execution_line == 0 and not window.editor.diagnostics

@@ -43,16 +43,15 @@ class TabHome:
 
 
 class EditorHome:
-    group = 'editor'
-
-    def __init__(self, window):
+    def __init__(self, window, splitter=None, index=0, group='editor'):
         self.window = window
+        self.group = group
         self.slot = QWidget()
         self.layout = QVBoxLayout(self.slot)
         self.layout.setContentsMargins(0, 0, 0, 0)
-        splitter = window.editor_area
+        splitter = splitter or window.editor_area
         sizes = splitter.sizes()
-        old = splitter.replaceWidget(0, self.slot)
+        old = splitter.replaceWidget(index, self.slot)
         self.layout.addWidget(old)
         splitter.setSizes(sizes)
 
@@ -115,7 +114,9 @@ class PanelManager(QObject):
         self.restoring = False
         self.output_home = TabHome(window.tabs, 'output')
         self.inspector_home = TabHome(window.inspector, 'inspector')
+        self.info_home = TabHome(window.info_tabs, 'info')
         self.editor_home = EditorHome(window)
+        self.properties_home = EditorHome(window, window.circuit_splitter, 1, 'circuit')
         self.placeholder = QWidget(self.editor_home.slot)
         placeholder_layout = QVBoxLayout(self.placeholder)
         label = QLabel('Editor is open in a separate window')
@@ -149,19 +150,25 @@ class PanelManager(QObject):
     def register_defaults(self):
         w = self.window
         self.register('editor', w.editor_pane, self.editor_home, 'Editor')
-        for home, keys in [(self.output_home, ('serial', 'logic', 'build', 'plot', 'bus', 'files')),
-                           (self.inspector_home, ('cpu', 'memory', 'io', 'pio', 'dma', 'cores', 'properties', 'support'))]:
+        self.register('properties', w.properties_panel, self.properties_home, 'Component details')
+        for home, keys in [(self.output_home, ('serial', 'logic', 'plot', 'bus', 'files')),
+                           (self.inspector_home, ('cpu', 'memory', 'io', 'pio', 'dma', 'cores')),
+                           (self.info_home, ('project', 'build', 'support'))]:
             for index, key in enumerate(keys):
                 self.register(key, home.tabs.widget(index), home, home.tabs.tabText(index))
         self.menu.addSeparator()
         self.menu.addAction('Dock all panels', lambda: self.dock_all())
         self._button(w.editor_pane.header, lambda: 'editor')
         self._button(w.inspector_header, lambda: self.selected(self.inspector_home))
+        self._button(w.properties_header, lambda: 'properties')
         output_button = self._button(None, lambda: self.selected(self.output_home))
         w.tabs.setCornerWidget(output_button, Qt.Corner.TopRightCorner)
+        w.info_tabs.setCornerWidget(self._button(None, lambda: self.selected(self.info_home)), Qt.Corner.TopRightCorner)
         self._context(w.editor_pane.title, lambda _: 'editor')
         self._context(w.tabs.tabBar(), lambda pos: self.key_for_widget(
             w.tabs.widget(w.tabs.tabBar().tabAt(pos)) or w.tabs.currentWidget()))
+        self._context(w.info_tabs.tabBar(), lambda pos: self.key_for_widget(
+            w.info_tabs.widget(w.info_tabs.tabBar().tabAt(pos)) or w.info_tabs.currentWidget()))
         self._context(w.inspector_choice, lambda _: self.selected(self.inspector_home))
         w.inspector.currentChanged.connect(self.sync_inspector)
         w.inspector_choice.currentIndexChanged.connect(self.choose_inspector)
@@ -287,11 +294,10 @@ class PanelManager(QObject):
         if panel.host is not None:
             self._activate(panel.host)
         else:
-            if panel.home.group == 'editor' and w.current_workspace == 'Circuit':
-                w.select_workspace('Code')
-            elif panel.home.group == 'inspector':
-                if w.current_workspace == 'Code':
-                    w.select_workspace('Debug')
+            destination = {'editor': 'Code', 'circuit': 'Circuit', 'inspector': 'Runner',
+                           'output': 'Runner', 'info': 'Info'}[panel.home.group]
+            w.select_workspace(destination)
+            if panel.home.group == 'inspector':
                 w.inspector_action.setChecked(True)
             elif panel.home.group == 'output':
                 w.output_action.setChecked(True)
@@ -309,18 +315,19 @@ class PanelManager(QObject):
         w = self.window
         floating_editor = self.panels['editor'].host is not None
         code = w.current_workspace == 'Code'
-        editor_visible = w.current_workspace != 'Circuit'
+        runner = w.current_workspace == 'Runner'
         self.placeholder.setVisible(floating_editor and code)
-        self.editor_home.slot.setVisible(editor_visible and (not floating_editor or code))
+        self.editor_home.slot.setVisible(code)
         if not floating_editor:
-            w.editor_pane.setVisible(editor_visible)
+            w.editor_pane.setVisible(code)
+        self.properties_home.slot.setVisible(w.current_workspace == 'Circuit' and self.panels['properties'].host is None)
         w.inspector_action.setEnabled(w.inspector.count() > 0)
         w.output_action.setEnabled(w.tabs.count() > 0)
-        w.inspector_panel.setVisible(not code and w.inspector.count() > 0 and w.inspector_action.isChecked())
-        output = w.tabs.count() > 0 and w.output_action.isChecked()
+        w.inspector_panel.setVisible(runner and w.inspector.count() > 0 and w.inspector_action.isChecked())
+        output = runner and w.tabs.count() > 0 and w.output_action.isChecked()
         w.tabs.setVisible(output)
-        w.editor_area.setVisible(output or (editor_visible and (not floating_editor or code)))
-        w.assistance.activate(editor_visible or floating_editor)
+        w.editor_area.setVisible(code)
+        w.assistance.activate(code or floating_editor)
         self.sync_inspector()
 
     def update_titles(self):
@@ -335,7 +342,7 @@ class PanelManager(QObject):
             geometry = panel.host.saveGeometry() if panel.host is not None else panel.geometry
             if geometry is not None:
                 settings.setValue('panels/geometry/' + panel.key, geometry)
-        for home in (self.inspector_home, self.output_home):
+        for home in (self.inspector_home, self.output_home, self.info_home):
             settings.setValue('panels/selected/' + home.group, self.selected(home) or '')
         settings.setValue('panels/editor_splitter', self.window.editor_area.saveState())
 
@@ -355,7 +362,7 @@ class PanelManager(QObject):
                     panel.geometry = geometry
                 if panel.key in floating:
                     self.detach(panel.key)
-            for home in (self.inspector_home, self.output_home):
+            for home in (self.inspector_home, self.output_home, self.info_home):
                 key = settings.value('panels/selected/' + home.group, '')
                 if isinstance(key, str) and key in self.panels:
                     panel = self.panels[key]

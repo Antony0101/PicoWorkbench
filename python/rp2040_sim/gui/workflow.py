@@ -22,7 +22,7 @@ class Workflow:
 
     def circuit_undo_target(self):
         focus = QApplication.focusWidget()
-        return focus is not None and (focus is self.view or self.view.isAncestorOf(focus) or
+        return self.scene.editable and focus is not None and (focus is self.view or self.view.isAncestorOf(focus) or
                                       focus is self.properties_panel or self.properties_panel.isAncestorOf(focus))
 
     @property
@@ -72,6 +72,18 @@ class Workflow:
         self.setWindowTitle(f'{self.project.name}{" *" if dirty else ""} — RP2040 Lab')
         self.panels.update_titles()
         self.project_label.setText(self.project.name + (' *' if dirty else ''))
+        self.project_label.setToolTip(str(self.project.path or 'Project has not been saved'))
+        overview = (f'{self.project.name}\n\n'
+                    f'Project folder: {self.project.path.parent if self.project.path else "Not saved yet"}\n'
+                    f'Board: Raspberry Pi Pico / RP2040\n'
+                    f'Source: {self.project.resolve(self.project.source) if self.project.source else "Editor buffer"}\n'
+                    f'Firmware: {self.project.resolve(self.project.firmware) if self.project.firmware else self.project.builtin}\n'
+                    f'Startup: {self.project.startup}\n'
+                    f'Components: {len(self.project.components)}\nConnections: {len(self.project.wires)}\n'
+                    f'Functional CPU clock: {self.project.clock_hz:,} Hz')
+        if self.project.sdk_project:
+            overview += f'\nPico SDK project: {self.project.resolve(self.project.sdk_project.root)}'
+        self.project_details.setPlainText(overview)
         python = self.project.builtin == 'micropython'
         language = 'python' if python else 'c'
         device = getattr(self, 'device_source_path', None)
@@ -105,11 +117,15 @@ class Workflow:
         self.clock_button.setEnabled(idle and loaded and not pending and not mode_pending)
         self.clock_spin.setEnabled(idle and not pending)
         self.instruction_spin.setEnabled(idle and not pending)
-        self.add_part_button.setEnabled(idle)
-        self.part_kind.setEnabled(idle)
+        designing = self.current_workspace == 'Circuit'
+        self.add_part_button.setEnabled(idle and designing)
+        self.part_kind.setEnabled(idle and designing)
         self.scene.running = not idle
-        for part in self.scene.parts.values():
-            part.setFlag(part.GraphicsItemFlag.ItemIsMovable, idle)
+        self.scene.set_editable(designing)
+        if designing and self.scene.pending is None:
+            self.connection_status.setText('Simulation running · press F6 to pause before editing' if self.running else
+                'Connections changed · Apply circuit + Reset before execution' if pending else
+                'Logical GPIOs · click two ports to connect them')
         self.apply_action.setToolTip('Apply staged wiring/settings and restart execution. CPU/RAM and breakpoints reset; ROM flash files are retained.')
         self.build_action.setEnabled(not self.busy and not files_busy and self.build_thread is None)
         self.startup_combo.blockSignals(True)
@@ -130,8 +146,9 @@ class Workflow:
         if not editing and self.history.index < len(self.history.entries):
             self.redo_action.setText('Redo ' + self.history.entries[self.history.index][0])
         if hasattr(self, 'connect_button'):
-            for widget in (self.connect_button, self.disconnect_button, self.properties_apply):
-                widget.setEnabled(idle)
+            for widget in (self.connect_button, self.disconnect_button):
+                widget.setEnabled(idle and designing)
+            self.update_property_enabled()
         if self.busy:
             phase = 'Applying / loading'
         elif self.build_thread is not None:
@@ -229,7 +246,7 @@ class Workflow:
         self.discard_flash = False
 
     def edit_circuit(self, change, title):
-        if self.running or self.busy:
+        if not self.scene.editable or self.running or self.busy:
             return
         try:
             if self.history.commit(self.project, change, title):
@@ -273,7 +290,7 @@ class Workflow:
             self.refresh_circuit()
 
     def add_part(self, checked=False, *, kind=None, x=None, y=None):
-        kind = kind or self.part_kind.currentText()
+        kind = kind or self.part_kind.currentData()
         def add(project):
             ids = {component.id for component in project.components}
             index = 1
@@ -350,7 +367,7 @@ class Workflow:
         self.edit_circuit(remove, 'delete selection')
 
     def edit_part(self, key):
-        if self.running or self.busy:
+        if not self.scene.editable or self.running or self.busy:
             return
         component = next((component for component in self.project.components if component.id == key), None)
         if component is None:
@@ -663,7 +680,7 @@ class Workflow:
             self.build_thread.finished.connect(self.build_finished)
             self.cancel_action.setEnabled(True)
             self.build_thread.start()
-            self.panels.reveal('build')
+            self.statusBar().showMessage('Building firmware… Open Info for build output.', 5000)
             self.update_actions()
         except OSError as error:
             self.error(str(error))

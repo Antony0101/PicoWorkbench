@@ -77,7 +77,7 @@ def main():
         results['checks']['configure_build_and_live_floating_serial'] = True
         for size in (11, 16, 24):
             window.set_editor_font(size)
-            for workspace in ('Circuit', 'Code', 'Debug'):
+            for workspace in ('Circuit', 'Code', 'Runner', 'Info'):
                 window.select_workspace(workspace)
                 capture(f'{workspace.lower()}-{size}')
                 assert window.minimumSizeHint().width() <= 1366 and window.minimumSizeHint().height() <= 768

@@ -50,7 +50,7 @@ checks, follow [Contributing](../CONTRIBUTING.md).
 ```
 
 Press **F5 / Run**. GPIO25's LED should blink; holding the button makes it blink
-faster. Choose **Debug** and open **Logic analyzer** below the editor to inspect
+faster. In **Runner**, open **Logic analyzer** below the live circuit to inspect
 the signal. **F6** pauses; **Ctrl+R** resets the loaded program. **F10** executes
 one machine instruction, not one line of source.
 

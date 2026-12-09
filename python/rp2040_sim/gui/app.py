@@ -4,13 +4,13 @@ import os
 import re
 import sys
 
-from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot
-from PySide6.QtGui import QAction, QColor, QFont
+from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot, QSize
+from PySide6.QtGui import QAction, QColor, QFont, QPainter
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
     QTabWidget, QTableWidget, QTableWidgetItem, QToolBar, QVBoxLayout, QWidget, QSlider, QSpinBox,
-    QScrollArea, QCheckBox, QListWidget, QTabBar, QSizePolicy,
+    QScrollArea, QCheckBox, QListWidget, QTabBar, QSizePolicy, QMenuBar, QStackedWidget, QToolButton,
 )
 
 from .. import demo
@@ -18,7 +18,7 @@ from ..build import FirmwareBuild, SdkFirmwareBuild
 from ..project import Project
 from ..symbols import Symbols
 from ..engine import Stop
-from .canvas import CircuitScene, CircuitView
+from .canvas import CircuitScene, CircuitView, PART_NAMES
 from .waveform import Waveform
 from .worker import Worker
 from .pio import PioInspector
@@ -49,9 +49,15 @@ QTabWidget::pane { border: 1px solid #2a414e; }
 QTabBar::tab { background: #182b36; color: #8ca8b9; padding: 9px 17px; }
 QTabBar::tab:selected { color: #68e0b7; background: #203b45; border-bottom: 2px solid #68e0b7; }
 QTabBar#workspaceTabs { background: transparent; }
-QTabBar#workspaceTabs::tab { padding: 7px 12px; border: 1px solid #355361; }
-QTabBar#workspaceTabs::tab:selected { border-bottom: 2px solid #68e0b7; }
+QTabBar#workspaceTabs::tab { background: transparent; padding: 10px 19px; border: 0; border-bottom: 2px solid transparent; }
+QTabBar#workspaceTabs::tab:hover { background: #20333f; color: #d6e4ec; }
+QTabBar#workspaceTabs::tab:selected { background: #20333f; border-bottom: 2px solid #68e0b7; }
 QTabBar#workspaceTabs:focus { border: 1px solid #84d8ae; }
+QWidget#appHeader { background: #182a35; border-bottom: 1px solid #2b414f; }
+QWidget#appHeader QMenuBar { padding: 0; }
+QWidget#appHeader QMenuBar::item { padding: 8px 9px; }
+QWidget#appHeader QMenuBar::item:selected { background: #2c5261; }
+QLabel#sectionTitle { color: #73dfbc; font-size: 11px; font-weight: 600; padding: 6px 0; }
 QSplitter::handle { background: #29414e; height: 4px; width: 4px; }
 QStatusBar { background: #182c36; color: #91acbb; }
 QScrollBar:vertical { background: #182b35; width: 10px; }
@@ -59,6 +65,21 @@ QScrollBar::handle:vertical { background: #3c5968; min-height: 20px; }
 QScrollBar:horizontal { background: #182b35; height: 10px; }
 QScrollBar::handle:horizontal { background: #3c5968; min-width: 20px; }
 """
+
+
+class ElidedLabel(QLabel):
+    """Keep status text on one line without forcing a wider main window."""
+    def minimumSizeHint(self):
+        return QSize(0, self.fontMetrics().height() + 8)
+
+    def sizeHint(self):
+        return QSize(min(480, super().sizeHint().width()), self.fontMetrics().height() + 8)
+
+    def paintEvent(self, event):
+        painter = QPainter(self)
+        painter.setPen(self.palette().windowText().color())
+        text = self.fontMetrics().elidedText(self.text(), Qt.TextElideMode.ElideRight, self.contentsRect().width())
+        painter.drawText(self.contentsRect(), self.alignment(), text)
 
 
 class BuildTask(QObject):
@@ -183,7 +204,20 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         return action
 
     def _make_ui(self):
-        file_menu = self.menuBar().addMenu("File")
+        self.header = QWidget()
+        self.header.setObjectName('appHeader')
+        header_layout = QHBoxLayout(self.header)
+        header_layout.setContentsMargins(14, 0, 6, 0)
+        header_layout.setSpacing(16)
+        brand = QLabel('RP2040 LAB')
+        brand.setStyleSheet('color: #73dfbc; font-size: 13px; font-weight: 700;')
+        header_layout.addWidget(brand)
+        self.main_menu = QMenuBar()
+        self.main_menu.setNativeMenuBar(False)
+        header_layout.addWidget(self.main_menu)
+        header_layout.addStretch(1)
+        self.setMenuWidget(self.header)
+        file_menu = self.main_menu.addMenu("File")
         file_menu.addAction(self.action('Open Pico SDK project…', self.open_sdk_project))
         file_menu.addAction(self.action('Save source', lambda: self.save_sdk_source() if self.project.sdk_project else self.save_source()))
         file_menu.addAction(self.action('Official Pico SDK examples…', self.official_sdk_examples))
@@ -219,75 +253,75 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                 examples_menu.addAction(self.action(title, callback, shortcut))
             else:
                 file_menu.addAction(self.action(title, callback, shortcut))
-        edit = self.menuBar().addMenu('Edit')
+        edit = self.main_menu.addMenu('Edit')
         self.edit_menu = edit
         self.undo_action = self.action('Undo circuit', self.undo, 'Ctrl+Z')
         self.redo_action = self.action('Redo circuit', self.redo, 'Ctrl+Shift+Z')
         edit.addActions([self.undo_action, self.redo_action,
                          self.action('Duplicate selected', self.duplicate_selected, 'Ctrl+D')])
-        view_menu = self.menuBar().addMenu('View')
+        view_menu = self.main_menu.addMenu('View')
         self.panels_menu = view_menu.addMenu('Panels')
-        self.inspector_action = self.action('Inspector', lambda: None)
-        self.output_action = self.action('Output panel', lambda: None, 'Ctrl+J')
+        self.inspector_action = self.action('Runner inspector', lambda: self.show_runner_panel('inspector'))
+        self.output_action = self.action('Runner output', lambda: self.show_runner_panel('output'), 'Ctrl+J')
         self.advanced_action = self.action('Advanced execution controls', lambda: None)
         for action in (self.inspector_action, self.output_action, self.advanced_action):
             action.setCheckable(True)
             view_menu.addAction(action)
         view_menu.addSeparator()
-        for name in ('Circuit', 'Code', 'Debug'):
-            view_menu.addAction(self.action(name + ' workspace', lambda checked=False, name=name: self.select_workspace(name)))
+        for number, name in enumerate(('Circuit', 'Code', 'Runner', 'Info'), 1):
+            view_menu.addAction(self.action(name + ' view', lambda checked=False, name=name: self.select_workspace(name), f'Ctrl+Alt+{number}'))
         view_menu.addAction(self.action('Reset layout', self.reset_layout))
         view_menu.addAction(self.action('Larger editor text', lambda: self.set_editor_font(self.editor.font().pointSize() + 1)))
         view_menu.addAction(self.action('Smaller editor text', lambda: self.set_editor_font(self.editor.font().pointSize() - 1)))
-        help_menu = self.menuBar().addMenu('Help')
+        run_menu = self.main_menu.addMenu('Run')
+        help_menu = self.main_menu.addMenu('Help')
         help_menu.addAction(self.action('Pico SDK setup…', self.show_sdk_setup))
-        help_menu.addAction(self.action('Getting started', lambda: self.guide.show()))
+        help_menu.addAction(self.action('Getting started', self.show_guide))
         help_menu.addAction(self.action('ROM and compiler setup…', self.show_setup))
         help_menu.addAction(self.action('Code assistance setup…', lambda: self.assistance.setup_dialog()))
         toolbar = QToolBar("Simulation", self)
         toolbar.setMovable(False)
-        self.addToolBar(toolbar)
-        brand = QLabel("  RP2040 LAB   ")
-        brand.setStyleSheet("font-size: 17px; font-weight: 700; color: #6ee6bd;")
-        toolbar.addWidget(brand)
-        self.run_action = self.action("▶ Run", lambda: self.send("run"), "F5")
+        self.simulation_toolbar = toolbar
+        self.run_action = self.action("▶ Run", self.run_in_runner, "F5")
         self.pause_action = self.action("Ⅱ Pause", lambda: self.send("pause"), "F6")
         self.step_action = self.action("Step instruction", lambda: self.send("step"), "F10")
         self.step_action.setToolTip('One instruction on the next runnable core; peripherals advance. This is not source-line Step Over.')
         self.reset_action = self.action("Reset", lambda: self.send("reset"), "Ctrl+R")
         for action in [self.run_action, self.pause_action, self.step_action, self.reset_action]:
             toolbar.addAction(action)
-        toolbar.addSeparator()
         self.build_action = self.action("Build + Load", self.build_source, "F7")
-        toolbar.addAction(self.build_action)
         self.cancel_action = self.action("Cancel build", self.cancel_build)
         self.cancel_action.setEnabled(False)
-        toolbar.addAction(self.cancel_action)
         self.apply_action = self.action('Apply circuit + Reset', self.apply_circuit)
-        toolbar.addAction(self.apply_action)
+        run_menu.addActions([self.run_action, self.pause_action, self.step_action, self.reset_action])
+        run_menu.addSeparator()
+        run_menu.addActions([self.build_action, self.cancel_action, self.apply_action])
+        self.code_toolbar = QToolBar('Code controls')
+        self.code_toolbar.setMovable(False)
+        self.code_toolbar.addActions([self.build_action, self.cancel_action])
+        self.code_toolbar.addSeparator()
+        self.code_toolbar.addWidget(QLabel(' Startup '))
         self.workspace_tabs = QTabBar()
         self.workspace_tabs.setObjectName('workspaceTabs')
         self.workspace_tabs.setAccessibleName('Workspace layout')
         self.workspace_tabs.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
-        self.workspace_tabs.setExpanding(True)
+        self.workspace_tabs.setExpanding(False)
         self.workspace_tabs.setUsesScrollButtons(False)
         self.workspace_tabs.setElideMode(Qt.TextElideMode.ElideNone)
         self.workspace_tabs.setDrawBase(False)
-        self.workspace_tabs.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
+        self.workspace_tabs.setSizePolicy(QSizePolicy.Policy.Fixed, QSizePolicy.Policy.Preferred)
         for name, description in [('Circuit', 'Wire components and inspect the circuit'),
                                   ('Code', 'Edit C or MicroPython source'),
-                                  ('Debug', 'Inspect code, chip state and output together')]:
+                                  ('Runner', 'Run firmware and inspect the live circuit and chip'),
+                                  ('Info', 'Project details, build output, logs and support')]:
             index = self.workspace_tabs.addTab(name)
             self.workspace_tabs.setTabToolTip(index, description)
-        toolbar.addWidget(self.workspace_tabs)
+        header_layout.addWidget(self.workspace_tabs)
         self.startup_label = QLabel()
 
-        self.addToolBarBreak()
         execution = QToolBar("Execution controls", self)
         execution.setMovable(False)
-        self.addToolBar(execution)
         self.execution_toolbar = execution
-        execution.addWidget(QLabel('  Startup '))
         self.startup_combo = QComboBox()
         self.startup_combo.setAccessibleName('Firmware startup mode')
         self.startup_combo.addItem('Direct load', 'direct')
@@ -298,7 +332,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.startup_combo.setItemData(2, 'Build Pico SDK C with main(); start at firmware vectors, skipping ROM and boot2.', Qt.ItemDataRole.ToolTipRole)
         self.startup_combo.setCurrentIndex(self.startup_combo.findData(self.project.build_mode))
         self.startup_combo.currentIndexChanged.connect(self.change_build_mode)
-        execution.addWidget(self.startup_combo)
+        self.code_toolbar.addWidget(self.startup_combo)
+        self.code_toolbar.addSeparator()
+        self.code_toolbar.addAction(self.action('Build output', lambda: self.panels.reveal('build')))
         execution.addWidget(QLabel("  Playback speed "))
         self.speed_combo = QComboBox()
         for speed in (0.01, 0.05, 0.1, 0.25, 0.5, 1.0, 2.0, 4.0):
@@ -336,13 +372,16 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.advanced_widget_action = execution.addWidget(advanced)
         self.advanced_action.toggled.connect(self.advanced_widget_action.setVisible)
         self.advanced_widget_action.setVisible(False)
-        self.identity_label = QLabel('Initializing…')
+        self.identity_label = ElidedLabel('Initializing…')
         self.identity_label.setMinimumWidth(0)
+        self.identity_label.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         execution.addWidget(self.identity_label)
 
         self.scene = CircuitScene(self)
         self.scene.set_project(self.project)
         self.view = CircuitView(self.scene)
+        self.runner_view = CircuitView(self.scene)
+        self.runner_view.setAccessibleName('Live circuit; wiring and component positions are read-only')
         self.scene.connect_requested.connect(self.add_wire)
         self.scene.button.connect(lambda key, down: self.send("button", id=key, pressed=down))
         self.scene.moved.connect(self.move_part)
@@ -357,7 +396,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         controls = QHBoxLayout()
         controls.addWidget(QLabel("  COMPONENTS"))
         self.part_kind = QComboBox()
-        self.part_kind.addItems(["led", "button", "probe", "pullup", "pulldown", "i2c_sensor", "spi_loopback", "ssd1306"])
+        for kind, title in PART_NAMES.items():
+            self.part_kind.addItem(title, kind)
+        self.part_kind.setMaximumWidth(180)
         self.part_kind.setAccessibleName('Component type to add')
         controls.addWidget(self.part_kind)
         self.add_part_button = QPushButton("+ Add")
@@ -375,6 +416,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         grid.toggled.connect(lambda value: setattr(self.scene, 'grid', value))
         controls.addWidget(grid)
         controls.addStretch()
+        apply_button = QToolButton()
+        apply_button.setDefaultAction(self.apply_action)
+        controls.addWidget(apply_button)
         self.connection_status = QLabel('Logical GPIOs · not Pico header numbers')
         self.connection_status.setWordWrap(True)
         layout.addLayout(controls)
@@ -459,7 +503,6 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.cores_inspector = CoresInspector()
         inspector.addTab(self.cores_inspector, "Cores")
         self.properties_panel = self.make_properties()
-        inspector.addTab(self.properties_panel, 'Properties')
         limits = QPlainTextEdit()
         limits.setReadOnly(True)
         limits.setPlainText(
@@ -490,9 +533,28 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             "Other SDK/MicroPython modules require validation. Unsupported accesses stop with diagnostics.\n\n"
             "The board drawing shows logical chip GPIOs, including pins that have no Pico header connection."
         )
-        inspector.addTab(limits, "Support")
+        self.support_panel = limits
+        self.circuit_splitter = QSplitter(Qt.Orientation.Horizontal)
+        self.circuit_splitter.addWidget(workspace)
+        self.circuit_splitter.addWidget(self.properties_panel)
+        self.circuit_splitter.setStretchFactor(0, 1)
+        self.circuit_splitter.setSizes([920, 340])
+        live = QWidget()
+        live_layout = QVBoxLayout(live)
+        live_layout.setContentsMargins(0, 0, 0, 0)
+        live_header = QHBoxLayout()
+        live_title = QLabel('LIVE CIRCUIT')
+        live_title.setObjectName('sectionTitle')
+        live_header.addWidget(live_title)
+        live_header.addWidget(QLabel('Read-only layout · buttons remain interactive'))
+        live_header.addStretch()
+        live_fit = QPushButton('Fit circuit')
+        live_fit.clicked.connect(self.runner_view.fit_canvas)
+        live_header.addWidget(live_fit)
+        live_layout.addLayout(live_header)
+        live_layout.addWidget(self.runner_view, 1)
         self.top_splitter = top = QSplitter(Qt.Orientation.Horizontal)
-        top.addWidget(workspace)
+        top.addWidget(live)
         self.inspector_panel = QWidget()
         panel_layout = QVBoxLayout(self.inspector_panel)
         panel_layout.setContentsMargins(0, 0, 0, 0)
@@ -549,7 +611,14 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.logs.setReadOnly(True)
         self.logs.setMaximumBlockCount(5000)
         self.logs.setFont(QFont("monospace", 10))
-        self.tabs.addTab(self.logs, "Build + diagnostics")
+        self.info_tabs = QTabWidget()
+        self.info_tabs.setAccessibleName('Project information and logs')
+        self.project_details = QPlainTextEdit()
+        self.project_details.setReadOnly(True)
+        self.project_details.setAccessibleName('Project overview')
+        self.info_tabs.addTab(self.project_details, 'Project overview')
+        self.info_tabs.addTab(self.logs, 'Build & logs')
+        self.info_tabs.addTab(limits, 'Support')
         from .runtime import SerialPlotter, BusInspector
         self.plotter = SerialPlotter(self.send)
         self.bus_inspector = BusInspector(self.send)
@@ -560,19 +629,45 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.tabs.addTab(self.files_panel, 'Pico files')
         self.vertical = vertical = QSplitter(Qt.Orientation.Vertical)
         vertical.addWidget(top)
+        vertical.addWidget(self.tabs)
+        vertical.setStretchFactor(0, 1)
+        vertical.setSizes([500, 220])
         self.editor_area = QSplitter(Qt.Orientation.Vertical)
         self.editor_area.addWidget(self.editor_pane)
-        self.editor_area.addWidget(self.tabs)
-        self.editor_area.setSizes([500, 180])
-        vertical.addWidget(self.editor_area)
-        vertical.setSizes([650, 300])
+        self.workspace_stack = QStackedWidget()
+        self.workspace_stack.setAccessibleName('Workspace views')
+        self.workspace_stack.addWidget(self.circuit_splitter)
+        self.code_page = QWidget()
+        code_layout = QVBoxLayout(self.code_page)
+        code_layout.setContentsMargins(0, 0, 0, 0)
+        code_layout.setSpacing(0)
+        code_layout.addWidget(self.code_toolbar)
+        code_layout.addWidget(self.editor_area, 1)
+        self.workspace_stack.addWidget(self.code_page)
+        self.runner_page = QWidget()
+        runner_layout = QVBoxLayout(self.runner_page)
+        runner_layout.setContentsMargins(0, 0, 0, 0)
+        runner_layout.setSpacing(0)
+        runner_controls = QWidget()
+        runner_controls_layout = QHBoxLayout(runner_controls)
+        runner_controls_layout.setContentsMargins(0, 0, 0, 0)
+        runner_controls_layout.setSpacing(0)
+        runner_controls_layout.addWidget(toolbar)
+        runner_controls_layout.addWidget(execution, 1)
+        runner_layout.addWidget(runner_controls)
+        runner_layout.addWidget(vertical, 1)
+        self.workspace_stack.addWidget(self.runner_page)
+        self.info_page = QWidget()
+        info_layout = QVBoxLayout(self.info_page)
+        info_layout.setContentsMargins(8, 8, 8, 8)
+        self.workspace_stack.addWidget(self.info_page)
         self.output_action.setChecked(True)
         central = QWidget()
         central_layout = QVBoxLayout(central)
         central_layout.setContentsMargins(0, 0, 0, 0)
         self.guide = QWidget()
         guide_layout = QHBoxLayout(self.guide)
-        guide = QLabel('Start: Run an example → add/wire parts while paused → Apply circuit → Build / Run Python. Playback slows the view.')
+        guide = QLabel('Circuit to design · Code to edit · Runner to execute · Info for project details and logs.')
         guide.setWordWrap(True)
         guide_layout.addWidget(guide)
         examples = QPushButton('Examples…')
@@ -583,7 +678,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         dismiss.setMaximumWidth(90)
         dismiss.clicked.connect(self.guide.hide)
         guide_layout.addWidget(dismiss)
-        central_layout.addWidget(self.guide)
+        info_layout.addWidget(self.guide)
+        info_layout.addWidget(self.info_tabs, 1)
         self.fault_banner = QLabel()
         self.fault_banner.setWordWrap(True)
         self.fault_banner.setTextInteractionFlags(Qt.TextInteractionFlag.TextSelectableByMouse)
@@ -602,7 +698,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         recovery_layout.addStretch()
         self.recovery.hide()
         central_layout.addWidget(self.recovery)
-        central_layout.addWidget(vertical, 1)
+        central_layout.addWidget(self.workspace_stack, 1)
         self.setCentralWidget(central)
         for table in self.findChildren(QTableWidget):
             install_table_menu(table)
@@ -612,12 +708,13 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                 lambda position, editor=editor: popup_menu(
                     editor, self.output_context_menu(editor, position),
                     editor.viewport().mapToGlobal(position)))
-        self.status = QLabel("Initializing engine…")
+        self.status = ElidedLabel("Initializing engine…")
         self.statusBar().addWidget(self.status, 1)
         self.status.setMinimumWidth(0)
-        self.status.setWordWrap(True)
+        self.status.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         self.statusBar().addPermanentWidget(self.startup_label)
-        self.project_label = QLabel(self.project.name)
+        self.project_label = ElidedLabel(self.project.name)
+        self.project_label.setMaximumWidth(240)
         self.statusBar().addPermanentWidget(self.project_label)
         QTimer.singleShot(100, self.view.fit_canvas)
 
@@ -695,7 +792,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.loaded_name = packet.get('loaded_name', '')
         self.flash_dirty = packet.get('flash_dirty', False)
         mode = {"sdk": "SDK ELF", "rom": "B2 ROM + boot2", "direct": "direct load"}[packet.get('startup', self.project.startup)]
-        self.startup_label.setText(f"2 cores · functional timing · {mode}  ")
+        self.startup_label.setText(f"RP2040 · {mode}")
+        self.startup_label.setToolTip('Two cores · approximate functional timing')
         self.playback_speed = packet["speed"]
         previous_python = getattr(self, 'python_status', '')
         self.python_status = packet.get('python_status', '')
@@ -704,6 +802,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         python = self.project.builtin == 'micropython'
         self.interrupt_action.setEnabled(python and state.loaded and not self.files_busy)
         self.interrupt_button.setEnabled(self.interrupt_action.isEnabled())
+        self.interrupt_button.setVisible(python)
         self.build_action.setText('Run Python' if python else 'Build + Load')
         self.serial_input.setPlaceholderText('MicroPython UART REPL command' if python else 'UART0 input (Enter appends newline)')
         if packet.get("clock_changed"):
@@ -760,13 +859,15 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.bus_inspector.display(packet)
         self.files_panel.display(packet)
         status = "RUNNING" if self.running else "PAUSED" if state.stop in (Stop.BUDGET, Stop.DEADLINE) else state.stop.name
-        self.status.setText(f"{status}   ·   {state.time_ns / 1e6:,.2f} ms virtual   ·   "
+        self.status.setToolTip(f"{status}   ·   {state.time_ns / 1e6:,.2f} ms virtual   ·   "
                             f"{state.instructions:,} instructions   ·   "
                             f"{state.clock_hz / 1e6:g} MHz ticks   ·   {self.playback_speed:g}× playback   ·   "
                             f"{state.dropped_events} trace drops" +
                             (f"   ·   {packet['remaining_instructions']:,} instructions remaining"
                              if packet["remaining_instructions"] is not None else "") +
                             (f"   ·   GPIO contention 0x{state.gpio_conflict:08x}" if state.gpio_conflict else ""))
+        self.status.setText(f'{status.title()} · {state.time_ns / 1e6:,.2f} ms · '
+                            f'{state.instructions:,} instructions · {self.playback_speed:g}× playback')
         self.inspect_port(self.endpoint_choice.currentText())
         self.update_actions()
 
@@ -776,7 +877,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.panels.reveal('build')
         self.status.setText("ERROR · " + message)
         first = message.splitlines()[0] if message else 'Operation failed'
-        self.fault_banner.setText(first[:240] + ' · See Build + diagnostics for details. Help → ROM and compiler setup covers dependencies.')
+        self.fault_banner.setText(first[:240] + ' · Details in Info → Build & logs.')
         self.fault_banner.show()
         self.recovery.show()
         match = re.search(r'(?:editor\.c|firmware\.c):(\d+)(?::\d+)?:', message)

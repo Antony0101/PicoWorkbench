@@ -8,16 +8,23 @@ Bundled C examples need no compiler; MicroPython/ROM projects need the local B2 
 
 ## Layout and controls
 
-Select the **Circuit / Code / Debug** tabs in the top toolbar to switch workspaces.
+Select **Circuit / Code / Runner / Info** beside the menus, or use **Ctrl+Alt+1–4**.
+Each view has its own controls and uses the same project and simulation session.
 
-- **Circuit** gives the canvas the available height and hides the editor/output panel.
-- **Code** gives the source editor the central area and hides the circuit/inspector.
-- **Debug** shows canvas, inspector and editor/output together.
+- **Circuit** contains the editable board, component controls and a sidebar with
+  component summaries, ports and connections. Editing requires a paused simulation.
+- **Code** contains the source editor, build/startup controls and code assistance.
+- **Runner** contains Run/Pause/Step/Reset, a read-only live circuit, CPU/memory/I/O
+  inspectors, and UART, logic analyzer, plotting, bus and Pico-file tools. Buttons
+  on the circuit remain interactive; wiring, movement and deletion stay locked.
+- **Info** contains the project overview, **Build & logs**, support details and
+  getting-started guidance.
 - **View** restores hidden panels, resets the layout, changes editor text size and
   exposes Advanced controls for the functional CPU clock and instruction limits.
 
-The collapsible output panel sits below the editor; Ctrl+J toggles it. Opening
-UART/compiler output preserves the source view. See the [code editor guide](editor.md)
+The runtime output panel sits below the Runner circuit; Ctrl+J opens Runner or
+toggles that panel while already there. C builds keep Code available; their output
+appears in Info. F5 opens Runner and starts execution. See the [code editor guide](editor.md)
 for editing shortcuts, find/replace, code assistance and Problems.
 
 Window geometry, workspace, panel sizes/visibility and text size are per-user
@@ -27,6 +34,8 @@ relationship to wall time; applying a functional CPU clock resets execution.
 
 ![Circuit workspace on Linux](images/desktop.png)
 
+![Runner with a live circuit, CPU inspector and logic analyzer](images/runner.png)
+
 ## Separate panel windows
 
 Use the **↗** button beside the editor header, output tabs or inspector selector
@@ -34,14 +43,15 @@ to open the current panel in a separate window. Output tabs and the editor heade
 also offer **Open in separate window** through their context menus. The circuit
 canvas and main simulation controls stay in the main window.
 
-The editor, all six output tools and all eight inspectors detach independently.
+The editor, five runtime outputs, six chip inspectors, component details, project
+overview, build logs and support details detach independently.
 Every window shares the same running chip, source buffer and capture history.
-Circuit/Code/Debug switches affect docked panels; floating panels stay visible.
+View switches affect docked panels; floating panels stay visible.
 The complete editor moves together, including Find, Problems and code assistance.
 
 Use **Dock back**, or close the floating window, to return a panel to its original
-position. Its destination becomes visible; returning the editor from Circuit
-selects Code, and returning an inspector from Code selects Debug. Closing a panel
+position. Its destination becomes visible: editor to Code, runtime tools to Runner,
+component details to Circuit, and project information or logs to Info. Closing a panel
 does not discard source, stop execution or prompt to save. **Show main window**
 brings the circuit and main controls forward.
 
@@ -50,7 +60,7 @@ brings the circuit and main controls forward.
 returns everything without changing the workspace. **View → Reset layout** also
 returns every panel and restores the default Circuit layout. Empty output or
 inspector groups collapse; their visibility toggles are disabled until a tool
-returns. Ctrl+J controls the docked output group only.
+returns. Ctrl+J controls the docked Runner output group.
 
 Save, Run, Pause, F7, F9 and instruction-step shortcuts work from floating windows
 for their owning session. Editor shortcuts remain local to the editor. Text undo
@@ -76,7 +86,7 @@ Click two ports to wire them. A dashed preview follows the pointer; Escape cance
 without changing connections. Optional Snap rounds movement to a 16-unit grid.
 The board shows logical GPIO numbers, not physical Pico header numbers.
 
-The **Properties** inspector provides standard keyboard-accessible controls for
+The **Component details** sidebar in Circuit provides keyboard-accessible controls for
 selecting components/ports, setting labels and I²C addresses, connecting and
 disconnecting, movement, duplication and deletion. A selected net lists endpoints
 and textual GPIO states. The graphics remain a functional diagram, not an
@@ -91,7 +101,7 @@ Modified SDK flash requires export and an explicit discard/replacement workflow;
 automatic SDK flash restoration is not supported.
 
 Ctrl+Z/Ctrl+Shift+Z undo/redo circuit changes when focus is on the canvas or
-Properties controls. Editable text fields use their own undo/redo. Arrow keys
+Component details controls. Editable text fields use their own undo/redo. Arrow keys
 move selected canvas parts; Ctrl+D duplicates selected components and internal
 connections. Delete removes the selection. Shift+F10/the keyboard menu key opens
 a context menu for the focused or selected canvas object on supporting platforms.
@@ -120,7 +130,7 @@ and retain side-effect-free memory inspection. F10 steps one instruction on the
 next runnable core; it is not source-level Step Over.
 
 Compiler errors navigate to the editor line when they refer to the same source
-revision. Detailed output remains in Build + diagnostics; error banners offer
+revision. Detailed output remains in Info → Build & logs; error banners offer
 details, setup help and flash export.
 
 ## Save and close
@@ -153,7 +163,7 @@ output do not reset the chip or discard flash.
 
 ## Logic analyzer
 
-In Debug, open Logic analyzer and enter comma-separated GPIO numbers, then Set.
+In Runner, open Logic analyzer and enter comma-separated GPIO numbers, then Set.
 Use zoom, pan, Fit and Follow latest independently of the simulation. Click for
 cursor A; Shift+click sets B. Both cursors also have keyboard-editable fields,
 accepting exact nanoseconds or values such as `250 ms` and `1 us`.

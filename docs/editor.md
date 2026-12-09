@@ -2,14 +2,15 @@
 
 Launch `.venv/bin/rp2040-sim gui` and select the **Code** workspace tab.
 For a fresh checkout, first follow [Getting started](getting-started.md).
-The source occupies the central area. **Debug** restores the circuit and inspector
-alongside it; switching layouts preserves the source, cursor and undo history.
+The source occupies the full workspace, with build and startup controls above it.
+Switching views preserves the source, cursor and undo history.
 
-UART, compiler output and the logic analyzer are in a collapsible output panel
-below the source. **View → Output panel**, or **Ctrl+J**, toggles that panel.
-Build/upload opens the relevant output without replacing your editor.
+Compiler output and logs live in **Info → Build & logs**; use **Build output**
+above the editor to open them. A C build keeps the Code view available while it
+runs. **Runner** contains UART, the logic analyzer, plotter and chip inspectors.
+**Ctrl+J** opens Runner output or toggles it while already in Runner.
 
-![Code workspace with independent output on Linux](images/code-editor.png)
+![Code workspace with a full-height source editor](images/code-editor.png)
 
 ## Editing
 
@@ -100,7 +101,7 @@ installed they work locally without a cloud service.
 **Problems** lists live **Analysis** results separately from **Compiler** results.
 Select an entry to navigate to its location. Editor underlines coexist with
 search, bracket and execution markers. Compiler output remains available in
-**Build + diagnostics**; Python output/tracebacks remain in **Serial · UART0**.
+**Info → Build & logs**; Python output/tracebacks remain in **Runner → Serial · UART0**.
 
 Edits clear live annotations while analysis catches up. Delayed request results
 are discarded when their document/revision is obsolete. Compiler results from

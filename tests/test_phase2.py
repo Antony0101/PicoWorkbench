@@ -95,7 +95,7 @@ def test_laptop_layout_presets_and_font_restore(window,app):
     window.set_editor_font(10)
     window.restore_preferences()
     assert window.editor.font().pointSize()==15
-    assert window.current_workspace=='Debug'
+    assert window.current_workspace=='Runner'
     assert window.state.instructions==instructions
     assert fingerprint(window.project,window.editor.toPlainText())==original
 
@@ -246,7 +246,7 @@ def test_editor_undo_keeps_circuit_history(window,app):
 
 
 def test_properties_keyboard_wiring_and_undo(window,app):
-    window.inspector.setCurrentWidget(window.properties_panel)
+    window.select_workspace('Circuit')
     window.component_choice.setCurrentText('led1')
     window.property_label.setText('Status')
     window.apply_properties()

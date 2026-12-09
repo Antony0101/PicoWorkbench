@@ -58,15 +58,18 @@ and troubleshooting. Native Windows and macOS builds are not validated.
 
 1. Launch the GUI and press **F5 / Run**. The bundled LED example starts blinking.
 2. Hold the circuit's button to make the LED blink faster; release it to slow down.
-3. Choose **Debug**, then **Logic analyzer** in the output area, to inspect GPIO25.
-4. Press **F6 / Pause** before editing the circuit. Right-click to add components
+3. In **Runner**, choose **Logic analyzer** in the output area to inspect GPIO25.
+4. Press **F6 / Pause**, then choose **Circuit** before editing. Right-click to add components
    or click two ports to wire them; use **Apply circuit + Reset** to apply wiring.
 5. Save all project files with **Ctrl+S**. Choose a folder for the circuit,
    source, firmware and linker files; later saves update the same folder.
    Export modified runtime flash separately.
 
-The **Circuit**, **Code** and **Debug** tabs change the layout. **Ctrl+J** toggles
-docked output. Use **↗** or **View → Panels** to open a tool in another window;
+The **Circuit**, **Code**, **Runner** and **Info** switches sit beside the menus.
+Circuit contains the designer and component details; Code contains the editor;
+Runner contains a read-only live circuit, execution controls and inspectors;
+Info contains project details and build logs. **Ctrl+Alt+1–4** switches views.
+**Ctrl+J** opens or toggles Runner output. Use **↗** or **View → Panels** to open a tool in another window;
 close that window to dock it back. **View → Reset layout** restores the defaults.
 
 To edit and rebuild C, [install the ARM toolchain](docs/getting-started.md#build-your-own-c-code).

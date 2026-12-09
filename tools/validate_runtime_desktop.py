@@ -45,7 +45,7 @@ def main():
 
     def capture(name):
         app.processEvents(); QTest.qWait(25); app.processEvents()
-        assert window.editor.isVisible() or window.current_workspace=='Circuit'
+        assert window.workspace_stack.currentWidget().isVisible()
         window.grab().save(str(args.output/(name+'.png')))
         assert window.width()<=1366 and window.height()<=768, (window.size(),window.minimumSizeHint(),window.tabs.minimumSizeHint(),window.plotter.minimumSizeHint())
 
@@ -58,7 +58,7 @@ def main():
         start=time.monotonic(); window.send('pause'); wait(lambda:not window.running)
         results['pause_latency_ms']=(time.monotonic()-start)*1000
         assert results['pause_latency_ms']<500
-        window.select_workspace('Debug'); window.output_action.setChecked(True)
+        window.select_workspace('Runner'); window.output_action.setChecked(True)
         window.tabs.setCurrentWidget(window.plotter)
         assert window.scene.parts['oled'].display_frame and any(window.scene.parts['oled'].display_frame.pixels)
         assert window.plotter.latest['temperature'][-1].value==50
@@ -84,7 +84,7 @@ def main():
         results['checks']['idle_repl_file_upload_and_listing']=True
         for size in (11,16,24):
             window.set_editor_font(size)
-            for name in ('Code','Debug','Circuit'):
+            for name in ('Code','Runner','Info','Circuit'):
                 window.select_workspace(name); app.processEvents()
                 assert window.minimumSizeHint().width()<=1366 and window.minimumSizeHint().height()<=768
         results['checks']['workspace_switch_and_font_scale']=True

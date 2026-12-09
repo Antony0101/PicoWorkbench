@@ -1,5 +1,25 @@
 # Validation
 
+## Four workspace views — 2026-12-06
+
+The Linux/offscreen suite passed **430 tests**, with 47 optional-prerequisite
+skips and four ROM-dependent runtime tests excluded because this checkout lacks
+the B2 ROM. The excluded tests are the MicroPython floating dashboard and the
+three MicroPython file-management checks in `test_runtime_gui.py`. This run does
+not establish MicroPython runtime acceptance.
+
+`test_workspace_views.py` verifies the four menu-row switches and keyboard
+shortcuts, separate view contents, read-only Runner wiring and positions,
+interactive runtime buttons, instruction stepping, preserved source/execution
+state, and migration of saved Debug layouts to Runner. Existing editor, project,
+panel detach/dock and preference checks also pass with the new panel destinations.
+
+The styled `tools/validate_desktop.py` check passed at **1366×768** offscreen,
+including view changes without simulation resets, keyboard source search,
+component editing/undo, keyboard context menus, accessible widget names,
+wire-preview cancellation and font preference restoration. Current Circuit,
+Code and Runner screenshots are included in the desktop/editor guides.
+
 ## Official SDK projects — 2026-11-24
 
 The Phase 4 delivery passes **464 tests with no skips** with SDK-project and

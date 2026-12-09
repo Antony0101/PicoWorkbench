@@ -7,8 +7,8 @@ running it needs no compiler. MicroPython requires the local B2 ROM described in
 Nothing downloads at runtime.
 
 The matching JSON examples are `examples/dashboard-c.json` and
-`examples/dashboard-python.json`. Choose **Debug** to see code and the circuit,
-then **Ctrl+J** for output. The existing I/O inspector's ADC0 / GP26 slider drives
+`examples/dashboard-python.json`. Choose **Runner** for the live circuit and
+runtime output; **Code** opens the source separately. The I/O inspector's ADC0 / GP26 slider drives
 the simulated temperature. Both examples show two digits and a bar on the OLED,
 print `temperature:…,voltage:…`, read the register sensor, exercise SPI loopback,
 and intentionally access missing address `0x3D` to demonstrate NACK handling.

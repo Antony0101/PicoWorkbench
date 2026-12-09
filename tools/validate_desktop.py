@@ -68,7 +68,7 @@ def main():
         capture('circuit')
         before=fingerprint(window.project,window.editor.toPlainText())
         state=window.state
-        for name in ('Code','Debug','Circuit'):
+        for name in ('Code','Runner','Info','Circuit'):
             window.select_workspace(name)
             capture(name.lower())
         assert fingerprint(window.project,window.editor.toPlainText())==before and window.state==state
@@ -84,14 +84,15 @@ def main():
         QTest.keyClick(window.editor_pane.find_bar.find_text,Qt.Key.Key_Escape)
         assert window.editor_pane.find_bar.isHidden()
         window.output_action.setChecked(True)
-        window.tabs.setCurrentWidget(window.logs)
+        window.panels.reveal('build')
         app.processEvents()
-        assert window.editor.isVisible() and window.tabs.isVisible()
+        assert window.current_workspace == 'Info' and window.logs.isVisible()
+        assert not window.editor.isVisible() and not window.tabs.isVisible()
         assert fingerprint(window.project,window.editor.toPlainText())==before
         results['checks']['full_editor_keyboard_search_and_independent_output']=True
+        window.select_workspace('Code')
         capture('code-editor')
         window.select_workspace('Circuit')
-        window.inspector.setCurrentWidget(window.properties_panel)
         window.component_choice.setFocus()
         window.component_choice.setCurrentText('led1')
         window.property_label.setFocus()

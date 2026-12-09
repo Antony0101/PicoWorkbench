@@ -584,7 +584,8 @@ class SdkWorkflow:
         self.build_thread.finished.connect(self.build_finished)
         self.cancel_action.setEnabled(True)
         self.build_thread.start()
-        self.panels.reveal('build')
+        self.statusBar().showMessage('Building project… Open Info for build output.' if build else
+                                    'Configuring project… Open Info for progress.', 5000)
         self.update_actions()
         self.refresh_sdk_controls()
 
