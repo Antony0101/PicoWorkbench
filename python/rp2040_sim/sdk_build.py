@@ -5,6 +5,7 @@ cancelable process group created by SdkFirmwareBuild. It never downloads tools.
 """
 from importlib.util import find_spec
 from pathlib import Path
+import argparse
 import os
 import shutil
 import subprocess
@@ -34,20 +35,38 @@ def cmake_command() -> list[str]:
 
 
 def main():
-    configure_only = '--configure-only' in sys.argv
-    arguments = [a for a in sys.argv[1:] if a != '--configure-only']
-    source, output, sdk, toolchain = map(Path, arguments)
-    project = output.parent / "sdk-editor"
+    parser = argparse.ArgumentParser(description=__doc__)
+    for name in ('source', 'output', 'sdk', 'toolchain'):
+        parser.add_argument(name, type=Path)
+    parser.add_argument('--configure-only', action='store_true')
+    parser.add_argument('--board', default='pico')
+    parser.add_argument('--arm-profile')
+    parser.add_argument('--startup', choices=('sdk', 'rom'), default='sdk')
+    parser.add_argument('--rom-sha256', default='')
+    args = parser.parse_args()
+    # Also executed as a script by SdkFirmwareBuild, outside package context.
+    sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+    from rp2040_sim.build import require_build_target, selected_target, sdk_cache_directory
+    selected = selected_target(board=args.board, arm_profile=args.arm_profile)
+    require_build_target(selected, sdk=True)
+    source, output, sdk, toolchain = args.source, args.output, args.sdk, args.toolchain
+    project = sdk_cache_directory(output.parent, selected, startup=args.startup, rom_sha256=args.rom_sha256)
     project.mkdir(parents=True, exist_ok=True)
     shutil.copyfile(source, project / "editor.c")
     shutil.copyfile(Path(__file__).parent / "assets/sdk.CMakeLists.txt", project / "CMakeLists.txt")
     command = cmake_command()
     subprocess.run(command + ["-S", str(project), "-B", str(project / "out"),
                    f"-DPICO_SDK_PATH={sdk}", f"-DPICO_TOOLCHAIN_PATH={toolchain}",
-                   "-DPICO_BOARD=pico", "-DPICO_NO_PICOTOOL=1", "-DCMAKE_BUILD_TYPE=Release",
+                   f"-DPICO_BOARD={selected.board}", f"-DPICO_PLATFORM={selected.sdk_platform}",
+                   "-DPICO_NO_PICOTOOL=1", "-DCMAKE_BUILD_TYPE=Release",
                    "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
                    *([f'-DCMAKE_MAKE_PROGRAM={os.environ["RP2040_SDK_MAKE"]}'] if os.environ.get('RP2040_SDK_MAKE') else [])], check=True)
-    if configure_only:
+    cache = (project / 'out/CMakeCache.txt').read_text()
+    import re
+    for key, value in (('PICO_BOARD', selected.board), ('PICO_PLATFORM', selected.sdk_platform)):
+        if not re.search(rf'^{key}:[^=]+={re.escape(value)}$', cache, re.M):
+            raise RuntimeError(f'Configured {key} differs from the selected target')
+    if args.configure_only:
         return
     subprocess.run(command + ["--build", str(project / "out"), "--parallel", "4"], check=True)
     shutil.copyfile(project / "out/editor.elf", output)

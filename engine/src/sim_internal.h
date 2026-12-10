@@ -94,8 +94,13 @@ typedef struct {
     bool active, wel;
     uint8_t sr1, sr2;
 } flash_t;
+typedef struct {
+    sim_capabilities_t caps;
+    const char *name;
+} target_t;
 
 struct sim {
+    const target_t *target;
     uc_engine *cpu;
     uc_context *contexts[2], *initial_context;
     core_t core[2];
@@ -156,6 +161,8 @@ struct sim {
 
 SIM_INTERNAL int sim_fail(sim_t *s, const char *fmt, ...);
 SIM_INTERNAL void sim_emit(sim_t *s, uint32_t kind, uint32_t source, uint32_t value);
+SIM_INTERNAL const target_t *sim_target(uint32_t target_id);
+SIM_INTERNAL int sim_require_execution(sim_t *s, const char *operation);
 
 /* CPU backend, exceptions, NVIC and SysTick. */
 SIM_INTERNAL int sim_cpu_open(sim_t *s);

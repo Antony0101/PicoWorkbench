@@ -1,0 +1,30 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 Arm project",
+  "builtin": "",
+  "source_text": "/* Pico 2 / RP2350A, Arm Secure direct-load project.\n * This source is saved as an editable starter. The Phase 1 simulator supports\n * project metadata only; RP2350 execution arrives with the M33 preview.\n */\ntypedef unsigned int u32;\n\nvoid reset_handler(void);\n\n__attribute__((section(\".vectors\"), used))\nconst u32 vectors[] = {0x20082000u, (u32)reset_handler};\n\nvoid reset_handler(void) {\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 1000000,
+  "startup": "direct",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 180,
+      "label": "GP25 \u00b7 execution planned",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ]
+  ]
+}

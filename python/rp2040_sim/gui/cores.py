@@ -1,8 +1,9 @@
 """Copied-state inspection of CPU banks and shared SIO synchronization."""
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QComboBox, QTableWidget, QTableWidgetItem,
-    QHeaderView, QPlainTextEdit,
+    QHeaderView, QPlainTextEdit, QHBoxLayout,
 )
+from .help import help_button, set_help
 
 
 class CoresInspector(QWidget):
@@ -12,9 +13,25 @@ class CoresInspector(QWidget):
         layout = QVBoxLayout(self)
         self.summary = QLabel('Waiting for core state…')
         self.summary.setWordWrap(True)
-        layout.addWidget(self.summary)
+        header = QHBoxLayout()
+        header.addWidget(self.summary, 1)
+        header.addWidget(help_button(self, 'Two-core inspector',
+            'Supported Pico targets have two CPU cores sharing SRAM and peripherals. Each core has its own registers, stack selection, interrupt controller, vector table, and SysTick state. '
+            'Select Core 0 or Core 1 below to inspect its register bank.\n\n'
+            'Boot wait means a core has not been launched. Ready means it can execute; WFI waits for an interrupt and WFE waits for an event. '
+            'Returned means a core-1 entry function returned and is parked. On RP2040, Launch shows progress through the modeled six-word core-1 startup handshake.\n\n'
+            'The selected core changes the display only. F10 executes one instruction on the next runnable core indicated above; it does not force the selected core to step. '
+            'When both cores are runnable, the simulator alternates instructions deterministically. Run, Pause, and Reset apply to the chip as a whole.\n\n'
+            'PC is the program counter, SP the current stack pointer, and LR the link/return register. The lower details include interrupt state, FIFO words and held spinlocks. '
+            'Reading this inspector does not pop FIFO words or claim locks. Metadata-only targets show Unavailable for CPU and IRQ state; '
+            'their core count and IRQ-bank count do not imply that either core can execute.'))
+        layout.addLayout(header)
         self.cores = QTableWidget(2, 4)
         self.cores.setHorizontalHeaderLabels(['Core', 'State', 'Instructions', 'PC'])
+        set_help(self.cores, 'Core execution state',
+            'Click a core row to show its register bank. Instructions counts executed instructions for that core; PC is its current program-counter value in hexadecimal. '
+            'Boot wait has not launched, Ready can execute, WFI waits for an interrupt, WFE waits for an event, and Returned is a parked core-1 entry function. '
+            'Choosing a row does not choose which core runs next.')
         self.cores.verticalHeader().hide()
         self.cores.verticalHeader().setDefaultSectionSize(24)
         self.cores.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -27,11 +44,17 @@ class CoresInspector(QWidget):
         layout.addWidget(self.cores)
         self.selected = QComboBox()
         self.selected.addItems(['Core 0', 'Core 1'])
+        set_help(self.selected, 'Core to inspect',
+            'Select the CPU register bank shown below, or click a core’s row above. This is an inspection choice only. '
+            'It does not change scheduling or decide which core F10 steps; F10 uses the next runnable core.')
         self.selected.currentIndexChanged.connect(self.refresh)
         self.cores.cellClicked.connect(lambda row, _: self.selected.setCurrentIndex(row))
         layout.addWidget(self.selected)
         self.registers = QTableWidget(8, 4)
         self.registers.setHorizontalHeaderLabels(['Reg', 'Value', 'Reg', 'Value'])
+        set_help(self.registers, 'CPU register values',
+            'Values are shown in hexadecimal for the selected core. R0–R12 are general-purpose registers. SP is the active stack pointer, '
+            'LR holds a link/return value, and PC is the current program counter. Pause before comparing values or step to observe individual instruction effects.')
         self.registers.verticalHeader().hide()
         self.registers.verticalHeader().setDefaultSectionSize(24)
         self.registers.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.ResizeToContents)
@@ -47,16 +70,51 @@ class CoresInspector(QWidget):
         layout.addWidget(self.registers)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
+        set_help(self.details, 'Core interrupts and synchronization',
+            'xPSR contains execution flags and exception state; PRIMASK controls interrupt masking. MSP and PSP are the main and process stack pointers, '
+            'and CONTROL selects thread-mode privilege/stack behavior. VTOR is the vector-table base address.\n\n'
+            'NVIC enable, Pending, and IRQ are hexadecimal interrupt bit masks. SysTick shows its control, reload, and current count. '
+            'FIFO RX lists queued incoming words for the selected core. Spinlocks shows the shared held-lock bit mask and the recorded owning core. '
+            'These are snapshots: reading them does not acknowledge interrupts, remove FIFO words, or acquire spinlocks.')
         layout.addWidget(self.details)
 
     def display(self, state):
         self.snapshot = state
+        count = len(state.core)
+        self.cores.setRowCount(count)
+        for row in range(count):
+            for column in range(self.cores.columnCount()):
+                if self.cores.item(row, column) is None:
+                    self.cores.setItem(row, column, QTableWidgetItem(''))
+        if self.selected.count() != count:
+            selected = self.selected.currentIndex()
+            self.selected.blockSignals(True)
+            self.selected.clear()
+            self.selected.addItems([f'Core {index}' for index in range(count)])
+            self.selected.setCurrentIndex(max(0, min(selected, count - 1)))
+            self.selected.blockSignals(False)
         self.refresh()
 
     def refresh(self, *_):
         if self.snapshot is None:
             return
         state = self.snapshot
+        available = getattr(state, 'available', True)
+        if not available:
+            self.summary.setText(f'{len(state.core)} Arm cores · runtime state unavailable\n'
+                                 'Project metadata only; neither core is executing.')
+            for row in range(len(state.core)):
+                for column in range(self.cores.columnCount()):
+                    self.cores.item(row, column).setText(str(row) if column == 0 else 'Unavailable')
+            for row in range(self.registers.rowCount()):
+                for column in (1, 3):
+                    self.registers.item(row, column).setText('Unavailable')
+            core = state.core[self.selected.currentIndex()]
+            banks = '\n'.join(f'IRQ bank {index}: Unavailable' for index in range(len(core.irq_banks)))
+            self.details.setPlainText(f'Core {self.selected.currentIndex()} · Unavailable\n'
+                                     f'{len(core.irq_banks)} IRQ banks\n{banks}\n\n'
+                                     'Registers, interrupts, FIFOs and spinlocks are not implemented for this target.')
+            return
         launch = 'Launch complete' if state.boot_stage == 6 else f'Launch {state.boot_stage}/6'
         self.summary.setText(f'{launch} · Next core {state.next_core}\n'
                              'Step advances one instruction on the next runnable core.')
@@ -71,10 +129,13 @@ class CoresInspector(QWidget):
                 self.registers.item(row, 2 * half + 1).setText(f'{c.registers[row + 8 * half]:08x}')
         held = ', '.join(f'{lock}: core {owner - 1}' for lock, owner in enumerate(state.spinlock_owner) if owner)
         fifo = ' '.join(f'{word:08x}' for word in c.rx) or 'empty'
+        banks = '\n'.join(f'IRQ bank {index}: enable={enabled:08x} pending={pending:08x} '
+                          f'active={active:08x} levels={levels:08x}'
+                          for index, (enabled, pending, active, levels) in enumerate(c.irq_banks))
         self.details.setPlainText(
             f'xPSR={c.xpsr:08x}  PRIMASK={c.primask}  CONTROL={c.control:x}\n'
             f'MSP={c.msp:08x}  PSP={c.psp:08x}\nVTOR={c.vtor:08x}  SCR={c.scr:02x}\n'
             f'NVIC enable={c.nvic_enable:08x}\nPending={c.nvic_pending:08x}  IRQ={c.irq_levels:08x}\n'
             f'SysTick CTRL={c.systick_ctrl:x} LOAD={c.systick_load} VALUE={c.systick_value}\n'
             f'FIFO status={c.fifo_status:x} · RX: {fifo}\n'
-            f'Spinlocks {state.spinlocks:08x}: {held or "none held"}')
+            f'Spinlocks {state.spinlocks:08x}: {held or "none held"}' + ('\n' + banks if banks else ''))

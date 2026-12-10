@@ -14,7 +14,7 @@ class Simulation:
     def __init__(self, project: Project | None = None):
         self.project = project or Project.demo()
         self.project.validate()
-        self.engine = Engine(self.project.clock_hz)
+        self.engine = Engine(self.project.clock_hz, target=self.project.target)
         self.pressed: set[str] = set()
         self.recording: list[dict] = []
         self.image: bytes = b""
@@ -24,7 +24,14 @@ class Simulation:
     def close(self):
         self.engine.close()
 
+    def _assert_target(self):
+        """Mutable project metadata cannot retag an already-created engine."""
+        if self.project.target != self.engine.target:
+            raise ValueError('Changing project boards requires a new simulation')
+        return self.engine.target
+
     def load(self, image: bytes | Path, *, startup: str | None = None):
+        self._assert_target()
         data = image if isinstance(image, bytes) else image.read_bytes()
         mode = self.project.startup if startup is None else startup
         self.engine.load(image, startup=mode, bootrom=self.project.resolve(self.project.bootrom) if self.project.bootrom else None)
@@ -35,12 +42,14 @@ class Simulation:
         self._circuit()
 
     def reset(self):
+        self._assert_target()
         self.engine.reset()
         self.pressed.clear()
         self.recording.clear()
         self._circuit()
 
     def _circuit(self):
+        self._assert_target()
         self.bus_capture.clear()
         self._bus_sequence = 0
         self.project.validate()
@@ -54,13 +63,15 @@ class Simulation:
             if not pins:
                 continue
             for pin in pins:
-                self.engine.connect_gpio(pin, pins[0])
+                if self.engine.capabilities.execution_supported:
+                    self.engine.connect_gpio(pin, pins[0])
             for endpoint in group:
                 self.endpoint_pins[endpoint] = pins
             for c in self.project.components:
                 if c.id + ":signal" in group:
                     self.pin_for_component[c.id] = pins[0]
-        self._drive_components()
+        if self.engine.capabilities.execution_supported:
+            self._drive_components()
 
     def _drive_components(self):
         drives: dict[int, set[Drive]] = {}
@@ -91,6 +102,8 @@ class Simulation:
             self.engine.gpio(pin, drive)
 
     def button(self, component: str, pressed: bool, record: bool = True):
+        self._assert_target()
+        self.engine.require_execution()
         if not any(c.id == component and c.kind == "button" for c in self.project.components):
             raise ValueError(f"Unknown button: {component}")
         if pressed:
@@ -103,18 +116,21 @@ class Simulation:
                                    "kind": "button", "component": component, "pressed": pressed})
 
     def uart(self, data: bytes, port: int = 0):
+        self._assert_target()
         self.engine.uart(data, port)
         self.recording.append({"time_ns": self.engine.snapshot().time_ns,
                                "kind": "uart", "port": port, "hex": data.hex()})
 
     def adc(self, channel: int, value: int):
+        self._assert_target()
         self.engine.adc(channel, value)
         self.recording.append({"time_ns": self.engine.snapshot().time_ns,
                                "kind": "adc", "channel": channel, "value": value})
 
     def gpio_input(self, pin: int, drive: Drive):
-        if not isinstance(pin, int) or isinstance(pin, bool) or not 0 <= pin < 30:
-            raise ValueError('GPIO input pin must be between 0 and 29')
+        self._assert_target()
+        if not isinstance(pin, int) or isinstance(pin, bool) or not 0 <= pin < self.engine.capabilities.gpio_count:
+            raise ValueError(f'GPIO input pin must be between 0 and {self.engine.capabilities.gpio_count - 1}')
         drive = Drive(drive)
         self.engine.gpio(pin, drive)
         self.recording.append({'time_ns': self.engine.snapshot().time_ns,
@@ -177,6 +193,7 @@ class Simulation:
                 request.flags, ack, fault))
 
     def run(self, deadline_ns=None, budget=10_000):
+        self._assert_target()
         start = self.engine.snapshot().instructions
         while True:
             remaining = budget - (self.engine.snapshot().instructions - start)
@@ -188,6 +205,7 @@ class Simulation:
                 return Stop.BUDGET
 
     def step(self):
+        self._assert_target()
         reason = self.engine.step()
         if reason == Stop.DEVICE_REQUEST:
             self._device_response()
@@ -195,13 +213,26 @@ class Simulation:
         return reason
 
     def export_recording(self, path: Path):
-        path.write_text(json.dumps({"schema": 1, "engine": "0.1.0", "startup": self._startup_identity(),
+        self._assert_target()
+        self.engine.require_execution()
+        path.write_text(json.dumps({"schema": 2, "engine": "0.1.0", "startup": self._startup_identity(),
+                                    "target": self._target_identity(),
                                     "firmware_sha256": hashlib.sha256(self.image).hexdigest(),
                                     "circuit_sha256": self._circuit_digest(),
                                     "inputs": self.recording}, indent=2) + "\n")
 
     def _startup_identity(self):
         return {"direct": "direct-load", "sdk": "sdk-elf", "rom": "b2-rom"}[self.project.startup]
+
+    def _target_identity(self):
+        target = self._assert_target()
+        rom_hash = None
+        if self.project.startup == 'rom':
+            from .images import bootrom
+            rom_hash = hashlib.sha256(bootrom(self.project.resolve(self.project.bootrom) if self.project.bootrom else None)).hexdigest()
+        return {'board': target.board, 'chip': target.chip, 'arm_profile': target.arm_profile,
+                'model_version': target.model_version, 'compiler_flags': list(target.compiler_flags),
+                'rom_sha256': rom_hash}
 
     def _circuit_digest(self):
         circuit = {"clock_hz": self.project.clock_hz,
@@ -212,13 +243,29 @@ class Simulation:
         return hashlib.sha256(json.dumps(circuit, sort_keys=True).encode()).hexdigest()
 
     def replay(self, path: Path, deadline_ns: int, *, budget: int = 10_000) -> list[Event]:
+        self._assert_target()
+        if (not isinstance(deadline_ns, int) or isinstance(deadline_ns, bool) or
+                not 0 <= deadline_ns < 1 << 64):
+            raise ValueError('Replay deadline must be an unsigned 64-bit integer timestamp')
         if not isinstance(budget, int) or isinstance(budget, bool) or not 1 <= budget <= 1_000_000:
             raise ValueError('Replay budget must be between 1 and 1,000,000')
         if path.stat().st_size > 5_000_000:
             raise ValueError("Recording file is too large")
         document = json.loads(path.read_text())
-        if not isinstance(document, dict) or document.get("schema") != 1 or document.get("engine") != "0.1.0" or document.get("startup") != self._startup_identity():
+        if (not isinstance(document, dict) or type(document.get('schema')) is not int or
+                document.get("schema") not in (1, 2) or document.get("engine") != "0.1.0" or
+                document.get("startup") != self._startup_identity()):
             raise ValueError("Unsupported recording format")
+        recorded_target = document.get('target')
+        if recorded_target is not None and (not isinstance(recorded_target, dict) or
+                type(recorded_target.get('model_version')) is not int):
+            raise ValueError('Recording belongs to a different target, model or startup profile')
+        if document['schema'] == 1:
+            if self.project.target.native_id != 0 or document.get('target') not in (None, self._target_identity()):
+                raise ValueError('Legacy recording belongs to RP2040 only')
+        elif document.get('target') != self._target_identity():
+            raise ValueError('Recording belongs to a different target, model or startup profile')
+        self.engine.require_execution()
         if document.get("firmware_sha256") != hashlib.sha256(self.image).hexdigest():
             raise ValueError("Recording belongs to a different firmware image")
         if document.get("circuit_sha256") != self._circuit_digest():
@@ -231,7 +278,7 @@ class Simulation:
             if not isinstance(event, dict):
                 raise ValueError("Invalid recorded input")
             when = event.get("time_ns")
-            if not isinstance(when, int) or when < previous or when > deadline_ns:
+            if not isinstance(when, int) or isinstance(when, bool) or when < previous or when > deadline_ns:
                 raise ValueError("Recorded timestamps must be ordered and within the replay deadline")
             kind = event.get("kind")
             if kind == "button":
@@ -239,7 +286,8 @@ class Simulation:
                     c.id == event.get("component") and c.kind == "button" for c in self.project.components):
                     raise ValueError("Invalid recorded button input")
             elif kind == "uart":
-                if event.get("port") not in (0, 1) or not isinstance(event.get("hex"), str):
+                port = event.get('port')
+                if not isinstance(port, int) or isinstance(port, bool) or port not in (0, 1) or not isinstance(event.get("hex"), str):
                     raise ValueError("Invalid recorded UART input")
                 try:
                     bytes.fromhex(event["hex"])
@@ -247,11 +295,12 @@ class Simulation:
                     raise ValueError("Invalid recorded UART bytes") from None
             elif kind == "adc":
                 channel, value = event.get("channel"), event.get("value")
-                if not isinstance(channel, int) or not 0 <= channel <= 4 or not isinstance(value, int) or not 0 <= value <= 4095:
+                if (not isinstance(channel, int) or isinstance(channel, bool) or not 0 <= channel <= 4 or
+                        not isinstance(value, int) or isinstance(value, bool) or not 0 <= value <= 4095):
                     raise ValueError("Invalid recorded ADC input")
             elif kind == 'gpio':
                 pin, drive = event.get('pin'), event.get('drive')
-                if (not isinstance(pin, int) or isinstance(pin, bool) or not 0 <= pin < 30 or
+                if (not isinstance(pin, int) or isinstance(pin, bool) or not 0 <= pin < self.engine.capabilities.gpio_count or
                     not isinstance(drive, int) or isinstance(drive, bool) or drive not in range(6)):
                     raise ValueError('Invalid recorded GPIO input')
             else:

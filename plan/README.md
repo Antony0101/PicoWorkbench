@@ -1,4 +1,4 @@
-# RP2040 simulator development phases
+# PicoWorkbench development phases
 
 | Phase | Scope | Status |
 | --- | --- | --- |
@@ -6,9 +6,10 @@
 | [Phase 2](phase-2/README.md) | Desktop UI/UX: laptop layout, work protection, execution feedback, circuit editing, debugging, traces and accessibility | Linux implementation delivered; participant and screen-reader validation open |
 | [Phase 3](phase-3/README.md) | SSD1306 OLED, UART plotting, bus inspection, MicroPython files and matching dashboards | Linux/WSLg delivered; 386 tests, real firmware and installed-wheel/desktop checks passed |
 | [Phase 4](phase-4/README.md) | Official Pico SDK example validation, existing CMake projects, SDK setup and measured compatibility expansion | Complete for Linux/WSLg; physical/external checks remain open |
+| [Phase 5](rp2350-arm.md) | RP2350A / Pico 2 Arm Cortex-M33 emulation, target profiles, SDK startup, peripherals and both Arm cores | Phases 0–1 implemented; Pico 2 editing available; execution milestones planned; RISC-V excluded |
 
-These pages preserve design history and evidence for the revisions that delivered
-each milestone. Use the [documentation index](../docs/README.md) and
+These pages record plans, design history and implementation evidence for each
+milestone. Use the [documentation index](../docs/README.md) and
 [compatibility matrix](../docs/compatibility.md) for current user-facing behavior.
 
 The subsequent [single-file editor upgrade](editor-upgrade.md) records its

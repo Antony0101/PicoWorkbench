@@ -36,6 +36,34 @@ relationship to wall time; applying a functional CPU clock resets execution.
 
 ![Runner with a live circuit, CPU inspector and logic analyzer](images/runner.png)
 
+## Help for forms and controls
+
+Small **?** buttons beside form labels, toolbars and panel headers explain their
+controls. The question mark beside the four view switches follows the selected
+view. The component selector’s question mark explains the selected device, with
+ports and example wiring. The inspector question mark follows CPU0, Memory, I/O,
+PIO, DMA or Cores.
+
+Focus a field or button and press **F1** for its explanation. For example, F1 in
+the memory address field explains hexadecimal addresses and the 128-byte read;
+the I²C address field explains device addresses and the supported ranges.
+Short hover tips are also available. **Help → Help for focused control** opens
+the same reader.
+
+The help window is separate and nonmodal, so the simulation can continue while
+you read. Opening help does not run, apply, save, install or delete anything.
+Closing it returns keyboard focus to the original control. Question marks and
+F1 also work in detached panels, setup dialogs and text-entry forms. Enter on a
+question mark opens help rather than accepting the surrounding form.
+
+Help covers component settings and wiring; startup, build and execution controls;
+registers, memory and timing; UART, logic analysis, plotting and buses; Pico files;
+Find/Replace and Problems; and SDK/language-server setup. Explanations include
+examples, units, requirements and the effects of actions such as reset, export
+and deleting a file.
+
+![Contextual help for memory inspection](images/context-help.png)
+
 ## Separate panel windows
 
 Use the **↗** button beside the editor header, output tabs or inspector selector

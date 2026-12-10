@@ -71,6 +71,7 @@ class Worker(QObject):
             raise
         self.sim.close()
         self.sim = replacement
+        self.flash_dirty = False
 
     @Slot()
     def initialize(self):
@@ -170,10 +171,12 @@ class Worker(QObject):
                                "pins": dict(self.sim.pin_for_component), "running": self.running,
                                "reset": reset, "devices": {k: v.summary() for k, v in self.sim.devices.items()},
                                "endpoints": {k: v[0] for k, v in self.sim.endpoint_pins.items() if v},
-                               "pwm": state.pwm, "pio": tuple(self.sim.engine.pio(i) for i in range(2)),
+                               "pwm": state.pwm, "pio": tuple(self.sim.engine.pio(i) for i in range(self.sim.engine.capabilities.pio_count)),
                                "dma": self.sim.engine.dma(),
                                "cores": self.sim.engine.cores(),
                                "startup": self.sim.project.startup,
+                               "target": self.sim.project.target,
+                               "capabilities": self.sim.engine.capabilities,
                                "applied": fingerprint(self.sim.project, circuit=True),
                                "loaded_source": self.loaded_source, "loaded_name": self.loaded_name,
                                "manifest": self.loaded_manifest,
@@ -260,6 +263,11 @@ class Worker(QObject):
                 return
             if self.sim is None:
                 raise RuntimeError("Simulation engine is not initialized")
+            if name in ('run', 'run_instructions', 'step', 'reset', 'load', 'button', 'uart',
+                        'python', 'interrupt_python', 'adc', 'breakpoint', 'memory', 'recording',
+                        'save_flash', 'files_connect', 'files'):
+                self.sim._assert_target()
+                self.sim.engine.require_execution()
             if self.file_job and name not in ('files_cancel', 'plot_clear', 'plot_port', 'plot_export', 'bus_clear', 'bus_capture', 'bus_export', 'memory', 'adc', 'button'):
                 raise RuntimeError('Wait for the file operation or cancel it before changing execution')
             reset = False
@@ -299,13 +307,18 @@ class Worker(QObject):
                 self.remaining_instructions = None
                 self.check_flash_replacement(message)
                 project = deepcopy(self.sim.project)
+                if message.get('target', project.target.identity) != project.target.identity:
+                    raise ValueError('Build result belongs to a different target; rebuild for this board')
                 project.startup = message.get('startup', project.startup)
                 project.firmware = str(message['path'])
                 image = message['path']
                 manifest = message.get('manifest')
                 if manifest:
                     image = Path(image).read_bytes()
-                    if hashlib.sha256(image).hexdigest() != manifest.elf_sha256 or not manifest.current():
+                    from ..images import B2_SHA256
+                    if (not manifest.matches_target(project.target, startup=project.startup,
+                            rom_sha256=B2_SHA256 if project.startup == 'rom' else '') or
+                            hashlib.sha256(image).hexdigest() != manifest.elf_sha256 or not manifest.current()):
                         raise ValueError('Build artifact or inputs changed before loading; rebuild first')
                 self.replace_simulation(project, image)
                 self.loaded_source = message.get('source')
@@ -318,9 +331,15 @@ class Worker(QObject):
                 self.running = False
                 self.remaining_instructions = None
                 project = deepcopy(message["project"])
+                project.validate()
+                target_changed = project.target != self.sim.project.target
                 preserve = message.get('preserve', False)
+                if preserve and project.target != self.sim.project.target:
+                    raise ValueError('Changing boards requires a new simulation; previous firmware cannot be preserved')
                 if preserve:
-                    if project.startup == 'rom':
+                    if not project.target.execution_supported:
+                        image = None
+                    elif project.startup == 'rom':
                         image = self.sim.engine.flash_image()
                     else:
                         if self.flash_baseline and self.flash_hash() != self.flash_baseline and not message.get('discard_flash'):
@@ -328,16 +347,19 @@ class Worker(QObject):
                         image = self.sim.image
                 else:
                     self.check_flash_replacement(message)
-                    if project.sdk_project:
+                    if not project.target.execution_supported:
+                        image = None
+                    elif project.sdk_project:
                         image = project.resolve(project.firmware) if project.firmware and project.resolve(project.firmware).is_file() else None
                     else:
                         image = project.resolve(project.firmware) if project.firmware else demo.image(project.builtin)
                 self.replace_simulation(project, image)
                 if not preserve:
                     from ..sdk_projects import BuildManifest
-                    self.loaded_manifest = BuildManifest.load(image) if isinstance(image, Path) else None
-                    self.loaded_source = (None if project.builtin == 'micropython' else
-                        message.get('source', demo.source(project.builtin) if not project.firmware else None))
+                    self.loaded_manifest = BuildManifest.load(image, target=project.target, startup=project.startup) if isinstance(image, Path) else None
+                    self.loaded_source = (None if project.builtin == 'micropython' or not project.target.execution_supported else
+                        demo.source(project.builtin) if target_changed and project.builtin and not project.firmware else
+                        message['source'] if 'source' in message else demo.source(project.builtin) if not project.firmware else None)
                     self.loaded_name = project.firmware or project.builtin
                     self.flash_baseline = self.flash_hash()
                     self.exported_flash = None
@@ -348,7 +370,8 @@ class Worker(QObject):
                 project = deepcopy(self.sim.project)
                 project.clock_hz = message["hz"]
                 # Reload the exact current image, including unsaved scratch builds.
-                image = self.sim.engine.flash_image() if project.startup == 'rom' else self.sim.image
+                image = (None if not project.target.execution_supported else
+                         self.sim.engine.flash_image() if project.startup == 'rom' else self.sim.image)
                 if project.startup != 'rom':
                     self.check_flash_replacement(message)
                 self.replace_simulation(project, image)
@@ -453,6 +476,8 @@ class Worker(QObject):
                 self.acknowledged.emit({'request': message['request'], 'ok': False, 'error': str(error)})
 
     def flash_hash(self):
+        if not self.sim.engine.capabilities.execution_supported:
+            return None
         return hashlib.sha256(self.sim.engine.flash_image()).digest()
 
     def check_flash_replacement(self, message):

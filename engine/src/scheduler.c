@@ -50,6 +50,7 @@ static bool runnable(core_t *c) {
 
 int sim_run_until(sim_t *s, uint64_t deadline, uint32_t budget) {
     if (!s) return SIM_FAULT;
+    if (sim_require_execution(s, "Execution")) return SIM_FAULT;
     if (!s->loaded) return s->reason = SIM_NO_IMAGE;
     if (s->reason == SIM_FAULT) return SIM_FAULT;
     if (s->request_pending) return SIM_DEVICE_REQUEST;
@@ -114,6 +115,7 @@ int sim_step(sim_t *s) {
 
 static int schedule(sim_t *s, uint64_t time, uint32_t kind, uint32_t pin, uint32_t value) {
     if (!s || time < s->now || s->input_count == INPUT_SIZE) return -1;
+    if (sim_require_execution(s, "Input scheduling")) return -1;
     unsigned i = s->input_count++;
     while (i && s->inputs[i - 1].time > time) { s->inputs[i] = s->inputs[i - 1]; i--; }
     s->inputs[i] = (input_t){time, kind, pin, value}; return 0;

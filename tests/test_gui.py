@@ -85,7 +85,7 @@ def test_gui_context_clicks_do_not_wire_or_press_buttons(app):
 
 
 def test_gui_context_add_edit_delete_and_disconnect(app, monkeypatch):
-    from PySide6.QtWidgets import QInputDialog
+    from rp2040_sim.gui import workflow
 
     window = Window()
     try:
@@ -100,7 +100,7 @@ def test_gui_context_add_edit_delete_and_disconnect(app, monkeypatch):
         component = next(c for c in window.project.components if c.id == 'led2')
         assert (component.x, component.y) == (expected.x(), expected.y())
 
-        monkeypatch.setattr(QInputDialog, 'getText', lambda *a, **kw: ('Status LED', True))
+        monkeypatch.setattr(workflow, 'ask_text', lambda *a, **kw: ('Status LED', True))
         part = scene.parts['led2']
         menu = view.context_menu(view.mapFromScene(part.mapToScene(QPointF(60, 20))))
         menu_action(menu, 'Edit label…').trigger()

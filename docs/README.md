@@ -37,6 +37,10 @@ characteristic.
   tests and useful bug reports.
 - [Engine and backend](backend.md): the C/Python boundary, thread ownership,
   virtual-time contract and dependency choices.
+- [RP2350 Arm Phase 0](rp2350-phase0.md): reproducible M33 probes, SDK startup
+  inventory, isolated backend extension and the state-ownership decision.
+- [RP2350 Arm Phase 1](rp2350-phase1.md): board selection, portable target-aware
+  projects, capability APIs, build/replay identities and editing-only Pico 2 views.
 - [Validation](validation.md): automated checks, recorded evidence and remaining
   hardware/platform/accessibility checks.
 - [Third-party notices](../THIRD_PARTY_NOTICES.md): license scope, bundled assets

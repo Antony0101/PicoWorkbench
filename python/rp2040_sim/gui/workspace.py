@@ -7,8 +7,10 @@ from PySide6.QtWidgets import (QApplication, QCheckBox, QComboBox, QDialog, QDia
     QFormLayout, QHBoxLayout, QLabel, QLineEdit, QListWidget, QPlainTextEdit, QPushButton,
     QSpinBox, QVBoxLayout, QWidget, QScrollArea)
 
-from ..project import PINS
+from ..project import PINS, Project
 from .canvas import PART_NAMES
+from .help import add_help, help_label, install_context_help, set_help
+from .help_content import COMPONENTS, CONTROLS, WORKSPACES
 
 
 class Workspace:
@@ -50,6 +52,10 @@ class Workspace:
         title = QLabel('COMPONENT DETAILS')
         title.setObjectName('sectionTitle')
         self.properties_header.addWidget(title, 1)
+        add_help(self.properties_header, 'Component details',
+                 'Select an existing component to inspect its ports and connections. Select pico for a summary of the board’s logical GPIO ports.\n\n'
+                 'Update component commits the label and, for I²C devices, bus address. Label changes affect the drawing only; '
+                 'wiring or device address changes need Apply circuit + Reset.\n\n' + CONTROLS['ports'][1], parent=self)
         outer.addLayout(self.properties_header)
         self.circuit_summary = QLabel()
         self.circuit_summary.setWordWrap(True)
@@ -65,6 +71,9 @@ class Workspace:
         self.component_choice = QComboBox()
         self.component_choice.setAccessibleName('Selected component')
         self.component_choice.currentTextChanged.connect(self.select_component)
+        set_help(self.component_choice, 'Selected component',
+                 'Choose an existing component to inspect or edit it. The canvas highlights that component and the summary lists its ports and connections. '
+                 'Select pico to read about the board. Use the component type selector and + Add to create a new component.')
         layout.addWidget(self.component_choice)
         self.component_summary = QLabel('Select a component to inspect its ports and connections.')
         self.component_summary.setWordWrap(True)
@@ -75,26 +84,40 @@ class Workspace:
         self.property_address.setRange(8, 119)
         self.property_address.setDisplayIntegerBase(16)
         self.property_address.setPrefix('0x')
-        form.addRow('Label', self.property_label)
-        form.addRow('I²C address', self.property_address)
+        form.addRow(help_label('Label', CONTROLS['label'][1], self), self.property_label)
+        form.addRow(help_label('I²C address', CONTROLS['i2c'][1], self), self.property_address)
+        set_help(self.property_label, *CONTROLS['label'])
+        set_help(self.property_address, *CONTROLS['i2c'])
         layout.addLayout(form)
         self.properties_apply = QPushButton('Update component')
         self.properties_apply.clicked.connect(self.apply_properties)
+        set_help(self.properties_apply, 'Update component',
+                 'Commit the selected component’s edited label and I²C address. Pause before editing. '
+                 'The label changes immediately; bus address changes become active after Apply circuit + Reset. '
+                 'This button does not save the project folder: use Ctrl+S afterwards.')
         layout.addWidget(self.properties_apply)
         self.endpoint_choice = QComboBox()
         self.endpoint_choice.setAccessibleName('Port to inspect or connect')
         self.endpoint_choice.currentTextChanged.connect(self.inspect_port)
+        layout.addWidget(help_label('Ports and connections', CONTROLS['ports'][1], self))
+        set_help(self.endpoint_choice, *CONTROLS['ports'])
         layout.addWidget(self.endpoint_choice)
         row = QHBoxLayout()
         self.connect_button = QPushButton('Connect ports')
         self.connect_button.clicked.connect(lambda: self.scene.port_clicked(self.endpoint_choice.currentText()))
         self.disconnect_button = QPushButton('Disconnect')
         self.disconnect_button.clicked.connect(lambda: self.disconnect_port(self.endpoint_choice.currentText()))
+        set_help(self.connect_button, *CONTROLS['ports'])
+        set_help(self.disconnect_button, 'Disconnect selected port',
+                 'Remove wires attached to the selected port while editing in Circuit. The component itself stays on the canvas. '
+                 'Use Ctrl+Z with circuit focus to undo, then Apply circuit + Reset when the wiring is ready.')
         row.addWidget(self.connect_button)
         row.addWidget(self.disconnect_button)
         layout.addLayout(row)
         self.cancel_wire_button = cancel = QPushButton('Cancel wire · Esc')
         cancel.clicked.connect(self.scene.cancel_connection)
+        set_help(cancel, 'Cancel unfinished wire',
+                 'Abandon the first endpoint of an unfinished connection. No completed wires are removed. Escape does the same thing on the circuit canvas.')
         cancel.hide()
         layout.addWidget(cancel)
         self.net_details = QPlainTextEdit()
@@ -102,6 +125,7 @@ class Workspace:
         self.net_details.setPlaceholderText('Select a port to inspect its connected net and logic state.')
         self.net_details.setAccessibleName('Selected net endpoints and logic state')
         self.net_details.setMinimumHeight(110)
+        set_help(self.net_details, *CONTROLS['ports'])
         layout.addWidget(self.net_details)
         move = QHBoxLayout()
         self.component_edit_buttons = []
@@ -109,6 +133,9 @@ class Workspace:
             button = QPushButton(title)
             button.setFixedWidth(48)
             button.setAccessibleName('Move component ' + {'←':'left','↑':'up','↓':'down','→':'right'}[title])
+            set_help(button, 'Move selected component',
+                     'Move selected circuit components by 16 drawing units in this direction. If no canvas component is selected, use the component chosen above. '
+                     'Movement changes the layout only, not wiring, GPIO numbers or chip execution. Editing requires Circuit and a paused simulation.')
             button.clicked.connect(lambda checked=False, x=x, y=y: self.nudge_selected(x, y))
             move.addWidget(button)
             self.component_edit_buttons.append(button)
@@ -117,12 +144,19 @@ class Workspace:
         for title, callback in [('Duplicate component', self.duplicate_selected), ('Delete selected', self.delete_selected)]:
             button = QPushButton(title)
             button.clicked.connect(callback)
+            set_help(button, title,
+                     'Copy selected components and the wires between them, offset on the canvas. The copies get unique IDs. '
+                     'Connections to unselected components are not duplicated. Apply the changed circuit before execution.' if title.startswith('Duplicate') else
+                     'Remove the selected components or wires. Removing a component also removes wires attached to its ports. '
+                     'With circuit focus, Ctrl+Z undoes the edit. Apply circuit + Reset activates the changed circuit.')
             layout.addWidget(button)
             self.component_edit_buttons.append(button)
         return panel
 
     def refresh_properties(self):
-        self.circuit_summary.setText(f'RP2040 Pico · {len(self.project.components)} components · {len(self.project.wires)} connections')
+        target = self.project.target
+        availability = '' if target.execution_supported else '\nProject editing only · execution is not implemented'
+        self.circuit_summary.setText(f'{target.display_name} · {len(self.project.components)} components · {len(self.project.wires)} connections{availability}')
         key = self.component_choice.currentText()
         endpoint = self.endpoint_choice.currentText()
         self.component_choice.blockSignals(True)
@@ -158,7 +192,13 @@ class Workspace:
                 f'Ports: {", ".join(PINS[component.kind])}\n\n' +
                 ('\n'.join(connections) if connections else 'No connections yet'))
         elif key == 'pico':
-            self.component_summary.setText('RP2040 · dual Cortex-M0+\n30 logical GPIO ports · GP0–GP29\nSelect a port below to inspect or connect it.')
+            target = self.project.target
+            availability = '' if target.execution_supported else '\nRuntime state unavailable; project metadata only.'
+            self.component_summary.setText(
+                f'{target.chip.upper()} · {target.core_count} × {target.cpu}\n'
+                f'{target.gpio_count} logical GPIO ports · GP0–GP{target.gpio_count - 1}\n'
+                f'{target.ram_size // 1024} KiB SRAM · {target.flash_size // (1024 * 1024)} MiB board flash\n'
+                'Select a port below to inspect or connect it.' + availability)
         else:
             self.component_summary.setText('Select a component to inspect its ports and connections.')
         if component:
@@ -204,7 +244,12 @@ class Workspace:
         group = next(group for group in self.project.groups() if endpoint in group)
         self.scene.highlighted = group
         pins = [int(e.split('GP')[1]) for e in group if e.startswith('pico:GP')]
-        states = ', '.join(f'GP{pin}: {self.state.pin(pin).name}' for pin in sorted(pins)) if self.state else 'Not loaded'
+        if self.state is not None and not getattr(self.state, 'available', True):
+            states = ', '.join(f'GP{pin}: Unavailable' for pin in sorted(pins))
+            if pins:
+                states += '\nRuntime state is not implemented for this target.'
+        else:
+            states = ', '.join(f'GP{pin}: {self.state.pin(pin).name}' for pin in sorted(pins)) if self.state else 'Not loaded'
         text = (states or 'No GPIO connection') + '\n\n' + '\n'.join(sorted(group))
         if text != self.net_details.toPlainText():
             self.net_details.setPlainText(text)
@@ -229,6 +274,7 @@ class Workspace:
     def set_workspace(self, name):
         tabs_focused = self.workspace_tabs.hasFocus()
         self.workspace_stack.setCurrentIndex(('Circuit', 'Code', 'Runner', 'Info').index(name))
+        self.update_workspace_help(name)
         self.scene.set_editable(name == 'Circuit')
         self.top_splitter.setVisible(name == 'Runner')
         if name == 'Code':
@@ -333,7 +379,9 @@ class Workspace:
         layout = QVBoxLayout(dialog)
         layout.addWidget(QLabel('Choose an example, then use Run or Build / Run Python.'))
         choices = QListWidget()
-        examples = [('C blink + button', self.new_project), ('MicroPython · UART REPL', self.new_micropython),
+        examples = [('C blink + button', self.new_project),
+                    ('Pico 2 Arm project · edit only', lambda: self.replace_document(Project.for_board('pico2'))),
+                    ('MicroPython · UART REPL', self.new_micropython),
                     ('C OLED + plotter dashboard', lambda: self.new_dashboard()),
                     ('MicroPython OLED + plotter dashboard', lambda: self.new_dashboard(True)),
                     ('Peripheral workbench', self.new_workbench), ('PIO blink', self.new_pio_blink),
@@ -342,6 +390,14 @@ class Workspace:
         choices.addItems([title for title, _ in examples])
         choices.setCurrentRow(0)
         choices.setAccessibleName('Example projects')
+        example_help = ('Choose a starter circuit and source program. C blink, buses, PIO, DMA and two-core demos include compiled firmware, so they can run without a compiler.\n\n'
+                        'Pico 2 Arm creates an editable target-specific project with source and linker files. Its execution support is not implemented yet; no RP2040 firmware is reused.\n\n'
+                        'MicroPython and real ROM boot need the prepared local B2 ROM. Editing C requires ARM GCC; SDK C builds also need the SDK tools.\n\n'
+                        'Opening a starter replaces the current project after the normal save and modified-flash checks. '
+                        'Open starts the selected example; Cancel keeps your current work. Ctrl+S saves the new project in a folder.')
+        set_help(choices, 'Starter examples', example_help)
+        add_help(layout, 'Starter examples', example_help, parent=dialog)
+        install_context_help(dialog, 'Starter examples', example_help)
         layout.addWidget(choices)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Open | QDialogButtonBox.StandardButton.Cancel)
         buttons.accepted.connect(dialog.accept)
@@ -351,6 +407,79 @@ class Workspace:
         layout.addWidget(buttons)
         if dialog.exec() == QDialog.DialogCode.Accepted:
             examples[choices.currentRow()][1]()
+
+    def update_component_help(self, *_):
+        title, text = COMPONENTS[self.part_kind.currentData()]
+        set_help(self.component_help_button, title, text)
+
+    def update_workspace_help(self, name):
+        title, text = WORKSPACES[name]
+        set_help(self.view_help_button, title, text)
+        set_help(self, title, text)
+
+    def setup_action_help(self):
+        topics = {
+            'Save all project files': CONTROLS['save'],
+            'Save project as…': ('Save project in another folder', CONTROLS['save'][1]),
+            'Open project…': ('Open a saved project',
+                'Choose a circuit.json or older standalone project JSON. The app restores its circuit, settings and source. '
+                'For a project folder, File → Open project folder selects the directory instead. Unsaved changes are offered Save, Discard or Cancel.'),
+            'Open project folder…': ('Open a project folder',
+                'Select the folder containing circuit.json. The app reads the project’s separate source file, including edits made in another editor. '
+                'Opening a folder restores the saved firmware; use F7 to build edited source. This is separate from importing a Pico SDK CMake source tree.'),
+            'Open Pico SDK project…': ('Open a Pico SDK source tree',
+                'Choose a CMake source directory containing CMakeLists.txt. Attaching it preserves the circuit and current firmware. '
+                'Configure discovers executable targets; then select a target/source and use F7 to build. Setup requires the supported SDK and compiler tools.'),
+            'Open source…': ('Open source in the editor',
+                'Load a C or Python host file into the editor after resolving unsaved changes. Use a MicroPython project for .py files and a C project for C sources. '
+                'Opening source alone does not compile or replace the loaded firmware. Use F7 when ready.'),
+            'Save source': ('Save the current source file',
+                'Write the editor text to a host source file. In an imported SDK project this writes the active project file with an external-change check. '
+                'For a single-file project you can choose the destination filename. Ctrl+S saves the whole project folder. '
+                'Files in the simulated Pico require Save to Pico or flash export separately.'),
+            'Save source as…': ('Save source as another host file',
+                'Choose a .c or .py file for the editor text. In an imported SDK project this exports a copy and preserves the original file binding. '
+                'This does not compile the source, save the whole circuit, or write a file into the simulated Pico. Ctrl+S saves the project folder.'),
+            'Load firmware ELF / UF2…': ('Load compiled firmware',
+                'Select an already built firmware image. Choose the file-dialog startup filter to match it: direct-load ELF, SDK ELF shortcut, or ROM boot with a compatible UF2, flash binary or ELF. '
+                'ROM boot requires the prepared B2 ROM. Loading replaces the running image after modified-flash checks; the source buffer is preserved.'),
+            'Select B2 boot ROM…': ('Select the B2 boot ROM',
+                'Choose the official, validated RP2040 B2 ROM binary used by ROM boot and MicroPython. The app checks its hash; arbitrary ROM versions are rejected. '
+                'Bundled direct-load C examples do not require this ROM. Help → ROM and compiler setup describes preparation.'),
+            'Export flash image…': ('Export runtime flash',
+                'Save the simulated chip’s flash bytes as a host binary. This preserves MicroPython filesystem changes and firmware flash programming. '
+                'Project/source saving is separate and does not capture those runtime files. The export is a flash image, not a snapshot of CPU registers or RAM.'),
+            'Export input recording…': ('Export recorded inputs',
+                'Save a JSON recording of external simulation inputs with virtual timestamps, for later deterministic replay through the CLI. '
+                'It records inputs rather than the source program, circuit or a CPU/RAM snapshot. Save those project files separately.'),
+            'Advanced execution controls': ('Show advanced execution controls',
+                'Show functional clock and Run N instruction controls in Runner. Showing these fields does not reset the chip. '
+                'Clock Apply + Reset commits a clock change and restarts execution; Run N executes a bounded instruction count.'),
+            'Reset layout': ('Reset panel layout',
+                'Dock floating panels back, restore a usable Circuit view, and hide advanced execution fields. '
+                'Source, circuit contents, UART output and chip execution state are preserved. This is different from resetting the chip.'),
+        }
+        for action in self.session_actions:
+            topic = topics.get(action.text())
+            if topic:
+                set_help(action, *topic)
+        for action, title, summary in (
+            (self.run_action, 'Run or resume firmware', 'Start or resume the loaded program on the simulated chip. F5 opens Runner.'),
+            (self.pause_action, 'Pause execution', 'Pause both cores with F6 and inspect their current registers and memory without restarting.'),
+            (self.step_action, 'Step one machine instruction', 'F10 advances one instruction on the next runnable core, rather than one C source line.'),
+            (self.reset_action, 'Reset the loaded program', 'Restart the loaded program from its startup state. The editor and circuit design remain available.')):
+            set_help(action, title, summary + '\n\n' + CONTROLS['execution'][1])
+        set_help(self.inspector_choice, 'Runtime inspector',
+                 'Choose CPU0, Memory, I/O, PIO, DMA or Cores. These tools inspect the same running chip; changing tools does not reset execution. '
+                 'The nearby ? explains the selected inspector. Pause with F6 for a stable state or use F10 to advance one instruction.')
+        set_help(self.project_details, *WORKSPACES['Info'])
+        set_help(self.logs, 'Build output and application logs',
+                 'Read compiler, SDK configuration and application diagnostics here. A failed build keeps the previously loaded program. '
+                 'Problems in Code can navigate matching compiler diagnostics to source. Runtime UART text and Python exceptions are shown in Runner → Serial. '
+                 'Clearing this text changes the display only; it does not clear the chip or fix an error.')
+        for key, widget in (('Circuit', self.circuit_splitter), ('Code', self.code_page),
+                            ('Runner', self.runner_page), ('Info', self.info_page)):
+            set_help(widget, *WORKSPACES[key])
 
     def show_setup(self):
         from PySide6.QtWidgets import QMessageBox

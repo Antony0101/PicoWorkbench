@@ -133,6 +133,7 @@ def main(argv=None):
         simulation = Simulation(project)
         trace = None
         try:
+            simulation.engine.require_execution()
             image = args.firmware or (project.resolve(project.firmware) if project.firmware else None)
             if project.sdk_project and image is None:
                 raise ValueError('SDK project requires a built firmware ELF; configure/build it first')

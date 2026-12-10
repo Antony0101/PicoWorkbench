@@ -12,6 +12,7 @@ def fingerprint(project, source=None, *, circuit=False):
                                 for c in project.components],
                 "wires": sorted(sorted(wire) for wire in project.wires),
                 "clock": project.clock_hz, "startup": project.startup,
+                "target": project.target.identity,
                 "bootrom": str(project.resolve(project.bootrom)) if project.bootrom else ""}
     else:
         data.pop("path")

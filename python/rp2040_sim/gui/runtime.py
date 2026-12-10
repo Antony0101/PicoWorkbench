@@ -4,6 +4,8 @@ from PySide6.QtGui import QColor, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (QCheckBox, QComboBox, QFileDialog, QHBoxLayout, QLabel,
     QLineEdit, QPlainTextEdit, QPushButton, QSplitter, QTableView, QVBoxLayout, QWidget)
 
+from .help import help_button, set_help
+
 COLORS = ['#68e0b7', '#f4c56e', '#82b7ff', '#f189ac', '#bc9dff', '#58d6df', '#ffa184', '#c6dd83']
 
 
@@ -110,21 +112,43 @@ class SerialPlotter(QWidget):
         self.uart = QComboBox()
         self.uart.addItems(['UART0', 'UART1'])
         self.uart.setAccessibleName('Plot UART')
+        set_help(self.uart, 'UART used by the plotter',
+            'Select UART0 or UART1 as the source of numeric samples. Changing UART clears the existing plot capture.\n\n'
+            'Firmware should print one sample per line, such as 25,3.3 or temperature:25,voltage:3.3. '
+            'In MicroPython, print() output uses UART0 in the bundled profile.')
         self.uart.currentIndexChanged.connect(lambda port: send('plot_port', port=port))
         row.addWidget(self.uart)
         self.freeze = QCheckBox('Freeze view')
         self.freeze.toggled.connect(self.freeze_view)
+        set_help(self.freeze, 'Freeze the plot view',
+            'Hold the currently rendered plot still while new samples continue to be captured. '
+            'Uncheck this to display the latest retained samples. CSV export uses the current capture, including samples received while the view was frozen.')
         row.addWidget(self.freeze)
         for name, fn in [('Follow latest', self.follow_latest), ('Clear', lambda: send('plot_clear')), ('Export CSV…', self.export)]:
             button = QPushButton(name)
+            set_help(button, {'Follow latest':'Follow newest samples', 'Clear':'Clear plot capture', 'Export CSV…':'Export plot samples'}[name],
+                {'Follow latest':'Turn off Freeze view and keep the plot aligned with the newest samples. This does not restart firmware or change simulated time.',
+                 'Clear':'Discard retained plot samples and begin a fresh capture. This clears plot history only; firmware and the serial console continue independently.',
+                 'Export CSV…':'Save all retained samples to a CSV file, including channels hidden from the plot. Columns include simulated time in nanoseconds, '
+                                'channel, value, and segment. Segment boundaries mark capture gaps. Exporting does not pause or clear the capture.'}[name])
             button.clicked.connect(fn)
             row.addWidget(button)
         row.addStretch()
+        row.addWidget(help_button(self, 'Serial plotter',
+            'Turn numeric UART output into time-series curves. Print one complete line per sample: 25,3.3 creates numbered channels; '
+            'temperature:25,voltage:3.3 creates named channels. Use one format per line. Text logs and invalid numeric lines are ignored.\n\n'
+            'The plot supports up to eight channels, with up to 10,000 retained samples per channel. Checkboxes show or hide curves without deleting samples. '
+            'Timestamps are the simulated time when each line completes, not wall-clock time.\n\n'
+            'Use the wheel or +/− to zoom, drag to pan, and Home or Follow latest to return to the newest values. '
+            'Freeze view stops drawing updates while capture continues. Gaps indicate missing or discarded capture data.'))
         layout.addLayout(row)
         self.channel_row = QHBoxLayout()
         self.buttons = {}
         layout.addLayout(self.channel_row)
         self.canvas = PlotCanvas()
+        set_help(self.canvas, 'Navigate the serial plot',
+            'Use the mouse wheel or +/− keys to change the visible time span. Drag left or right to inspect earlier samples; press Home to follow the latest values. '
+            'The vertical scale adjusts to visible values. Hiding a channel affects drawing only and does not remove it from CSV export.')
         layout.addWidget(self.canvas, 1)
         self.status = QLabel('Print numeric CSV or named values: temperature:25,voltage:3.3')
         self.status.setWordWrap(True)
@@ -161,6 +185,8 @@ class SerialPlotter(QWidget):
         for name in snapshot:
             if name not in self.buttons:
                 button = QCheckBox(name)
+                set_help(button, 'Show plot channel: '+name,
+                    'Show or hide this channel in the plot. Samples are still captured and included in CSV export when the channel is hidden.')
                 button.setChecked(True)
                 button.setStyleSheet('color: ' + COLORS[len(self.buttons)%8])
                 button.toggled.connect(lambda checked, name=name: self.toggle(name, checked))
@@ -247,27 +273,53 @@ class BusInspector(QWidget):
         row = QHBoxLayout()
         self.capture = QCheckBox('Capture')
         self.capture.setChecked(True)
+        set_help(self.capture, 'Capture I²C and SPI exchanges',
+            'Record newly observed I²C and SPI exchanges. Turning capture off stops recording new exchanges while leaving existing records visible. '
+            'Firmware and peripheral transfers continue normally; this checkbox controls observation only.')
         self.capture.toggled.connect(lambda enabled: send('bus_capture', enabled=enabled))
         row.addWidget(self.capture)
         self.filter = QLineEdit()
         self.filter.setPlaceholderText('Filter bus, controller, address, device, ACK/NACK/FAULT')
         self.filter.setAccessibleName('Bus filter')
+        set_help(self.filter, 'Filter bus transactions',
+            'Enter text such as I2C0, SPI1, 0x3c, oled, NACK, or FAULT to narrow the displayed rows. '
+            'Matching ignores letter case and checks bus/controller, address, device name, and status.\n\n'
+            'Filtering does not stop capture or discard records. CSV and JSON exports include all retained exchanges, not just the filtered view.')
         self.filter.textChanged.connect(self.refresh)
         row.addWidget(self.filter, 1)
         for label, fn in [('Clear', lambda: send('bus_clear')), ('Export…', self.export)]:
             button = QPushButton(label)
+            set_help(button, 'Clear bus capture' if label == 'Clear' else 'Export bus exchanges',
+                'Discard retained bus exchanges and start a fresh observation history. This does not reset the chip or change firmware transfers.' if label == 'Clear' else
+                'Save all retained exchanges as JSON or CSV. The export includes individual exchange records even when I²C bytes are grouped into one displayed row, '
+                'and includes records hidden by the filter. Exporting does not clear the capture.')
             button.clicked.connect(fn)
             row.addWidget(button)
+        row.addWidget(help_button(self, 'Bus inspector',
+            'Inspect I²C and SPI activity produced by firmware and the wired virtual devices. I²C bytes are grouped through STOP, including repeated starts; '
+            'SPI rows represent individual frames. Select a row to inspect every transmitted and received byte.\n\n'
+            'Times use simulated milliseconds in the table and nanoseconds in the byte details. ACK means the addressed device accepted the exchange; '
+            'NACK means it did not acknowledge; FAULT reports a recorded transfer problem.\n\n'
+            'Capture keeps up to 10,000 exchanges. Discarded records can leave a capture beginning partway through a transaction. '
+            'This view shows transaction-level activity, not electrical waveforms or cycle-accurate bus timing.'))
         layout.addLayout(row)
         self.model = BusTable(self)
         self.table = QTableView()
         self.table.setModel(self.model)
         self.table.setSelectionBehavior(QTableView.SelectionBehavior.SelectRows)
         self.table.setAccessibleName('Bus transactions')
+        set_help(self.table, 'Read a bus transaction',
+            'Select a row to show its byte-by-byte details below. Time is simulated milliseconds. Address is the I²C target when applicable, '
+            'TX and RX show transmitted and received bytes, and Status summarizes ACK, NACK, or a transfer fault. '
+            'An I²C row can contain several bytes, while each SPI row is one frame.')
         self.table.horizontalHeader().setStretchLastSection(True)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
         self.details.setAccessibleName('Selected transaction bytes and outcomes')
+        set_help(self.details, 'Bus exchange byte details',
+            'Select a transaction row above to inspect its individual bytes. Each line includes the exchange ID, simulated timestamp in nanoseconds, '
+            'TX and RX in hexadecimal with printable ASCII, transfer direction, RESTART/STOP flags, and status. '
+            'Reading these recorded details does not initiate another peripheral transfer.')
         splitter = QSplitter(Qt.Orientation.Vertical)
         splitter.addWidget(self.table)
         splitter.addWidget(self.details)

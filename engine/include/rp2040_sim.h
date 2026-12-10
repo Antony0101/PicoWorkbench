@@ -73,6 +73,59 @@ typedef struct {
     sim_core_snapshot_t core[2];
     uint32_t spinlocks, spinlock_owner[32], boot_stage, proc1_off, next_core, active_core;
 } sim_cores_snapshot_t;
+/* Additive target API. ABI-1 structs above retain their exact layouts. */
+enum { SIM_TARGET_RP2040 = 0, SIM_TARGET_RP2350A_ARM_S = 1 };
+enum { SIM_CAPABILITIES_VERSION = 1, SIM_SNAPSHOT_VERSION = 2 };
+typedef struct {
+    uint32_t version, struct_size, target_id, execution_supported;
+    uint32_t flash_base, flash_size, ram_base, ram_size;
+    uint32_t gpio_count, core_count, irq_count, irq_bank_count;
+    uint32_t pwm_slice_count, pio_count, pio_sm_count;
+    uint32_t dma_channel_count, dma_irq_count, timer_count, clock_max_hz;
+} sim_capabilities_t;
+typedef struct {
+    uint32_t version, struct_size, target_id, available;
+    uint64_t time_ns, instructions, dropped_events;
+    uint32_t registers[16], xpsr;
+    uint32_t gpio_out, gpio_oe, gpio_in, gpio_floating, gpio_conflict;
+    uint32_t clock_hz, stop_reason, loaded;
+} sim_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, slice;
+    uint32_t csr, div, ctr, cc, top;
+} sim_pwm_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, block;
+    sim_pio_snapshot_t state;
+} sim_pio_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, channel;
+    sim_dma_channel_snapshot_t state;
+} sim_dma_channel_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, irq;
+    uint32_t intr, inte, intf, ints;
+} sim_dma_irq_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, core;
+    sim_core_snapshot_t state;
+    uint32_t basepri, faultmask, msplim, psplim;
+    uint32_t fp_registers[32], fpscr;
+} sim_core_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, core, bank;
+    uint32_t enabled, pending, active, levels;
+} sim_irq_bank_snapshot_v2_t;
+int sim_get_target_capabilities(uint32_t target_id, sim_capabilities_t *out, size_t out_size);
+int sim_get_capabilities(sim_t *sim, sim_capabilities_t *out, size_t out_size);
+sim_t *sim_create_target(uint32_t target_id, uint32_t clock_hz);
+int sim_snapshot_v2(sim_t *sim, sim_snapshot_v2_t *out, size_t out_size);
+int sim_pwm_snapshot_v2(sim_t *sim, uint32_t slice, sim_pwm_snapshot_v2_t *out, size_t out_size);
+int sim_pio_snapshot_v2(sim_t *sim, uint32_t block, sim_pio_snapshot_v2_t *out, size_t out_size);
+int sim_dma_channel_snapshot_v2(sim_t *sim, uint32_t channel, sim_dma_channel_snapshot_v2_t *out, size_t out_size);
+int sim_dma_irq_snapshot_v2(sim_t *sim, uint32_t irq, sim_dma_irq_snapshot_v2_t *out, size_t out_size);
+int sim_core_snapshot_v2(sim_t *sim, uint32_t core, sim_core_snapshot_v2_t *out, size_t out_size);
+int sim_irq_bank_snapshot_v2(sim_t *sim, uint32_t core, uint32_t bank, sim_irq_bank_snapshot_v2_t *out, size_t out_size);
 uint32_t sim_abi_version(void);
 sim_t *sim_create(uint32_t clock_hz);
 void sim_destroy(sim_t *sim);

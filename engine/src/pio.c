@@ -467,6 +467,7 @@ bool sim_pio_write(sim_t *s, uint32_t address, uint32_t value) {
 
 int sim_pio_snapshot(sim_t *s, uint32_t block, sim_pio_snapshot_t *out) {
     if (!s || !out || block >= 2) return -1;
+    if (sim_require_execution(s, "ABI-1 PIO snapshot; use sim_pio_snapshot_v2")) return -1;
     pio_t *pio = &s->pio[block];
     memset(out, 0, sizeof(*out));
     out->irq = pio->irq; out->fdebug = pio->fdebug; out->out = pio->out; out->oe = pio->oe;

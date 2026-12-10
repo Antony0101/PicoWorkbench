@@ -129,8 +129,7 @@ def test_real_files_panel_editor_revision_and_source_identity(app, tmp_path, mon
         window.new_micropython()
         wait(app, lambda: window.project.builtin=='micropython' and not window.busy)
         panel=window.files_panel
-        window.output_action.setChecked(True)
-        window.tabs.setCurrentWidget(panel)
+        window.panels.reveal('files')
         panel.connect_button.click()
         wait(app, lambda: panel.seen_idle and not window.files_busy and panel.pending is None)
         assert panel.connected

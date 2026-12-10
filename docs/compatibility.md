@@ -5,6 +5,11 @@ subsystem is advertised as cycle accurate. Validation is against the included
 fixtures and documented register semantics; no physical Pico comparison has been
 performed. See [Validation](validation.md) for the tested environments and evidence.
 
+The execution support below applies to RP2040. Pico 2 / RP2350A Arm projects
+support circuit/source editing, target metadata and portable folder saving;
+their runtime inspectors report unavailable state and execution is gated.
+See [Pico 2 project support](rp2350-phase1.md).
+
 | Subsystem | Implemented | Limits |
 | --- | --- | --- |
 | CPU | Two Unicorn Cortex-M0 Thumb/M-class contexts, shared memory, separate register/interrupt banks | Serialized functional instruction schedule; no exhaustive ISA conformance claim |
@@ -36,10 +41,10 @@ performed. See [Validation](validation.md) for the tested environments and evide
 | PIO0/1 | Four SMs per block, 32 shared instructions, JMP/WAIT/IN/OUT/PUSH/PULL/MOV/IRQ/SET, forced and EXEC instructions, side-set/delay/wrap, fractional dividers, FIFO joins/autopush/autopull, IRQ routing and copied debug state | Functional shared-clock timing; no input synchronizer latency, bus contention, OUT_STICKY or INLINE_OUT_EN; see [PIO details](pio.md) |
 | DMA | Twelve channels, transfer widths, rings, byte swap, alias/reload triggers, chaining, pause/abort, bus errors, two IRQ lines, PIO/ADC/fractional-timer pacing and copied inspection | One functional beat per root tick; FIFO-level pacing, instant abort; no other DREQs, checksum sniffing, bus contention or silicon pipeline timing; see [DMA details](dma.md) |
 | ADC | Manual 12-bit channels, single/continuous conversions, result, FIFO, threshold IRQ, overflow and DMA DREQ | No analog solver, noise, round-robin, voltage-to-sample physics or temperature calibration |
-| Projects | Versioned JSON, stable endpoints, geometry, component addresses, relative path rebasing | Pico logical board profile only; no live machine save states |
+| Projects | Schema-2 Pico/Pico 2 Arm profiles, legacy schema-1 Pico loading, stable endpoints, relative paths and transactional folder saves | Pico 2 is editing-only; no live machine save states |
 | SDK projects | Local CMake project/target selection, multiple C sources and libraries, generated headers, verified ELF manifests and target-specific clangd | SDK 2.2.0, RP2040, board `pico`, Unix Makefiles, Debug/RelWithDebInfo; one editor buffer; no general C++/USB/networking support |
 | Runtime tools | UART serial plots, I²C/SPI transaction capture, MicroPython file operations and detachable GUI panels | Bounded captures; file actions require a confirmed idle UART REPL; [details](runtime-tools.md) |
-| Replay | Timestamped button, strong/weak GPIO, UART and ADC inputs with firmware/circuit hashes | Starts from reset; unexpected breakpoints interrupt replay; no random devices or host-time-dependent models |
+| Replay | Schema-2 target/model/startup/ROM identities and timestamped button/GPIO/UART/ADC inputs with firmware/circuit hashes; legacy RP2040 recordings | Starts from reset after validation; unexpected breakpoints interrupt replay; no random devices or host-time-dependent models |
 
 Unsupported registers, instructions, and modes stop with an address/operation
 diagnostic. Debug peeks at unavailable registers return an error without changing

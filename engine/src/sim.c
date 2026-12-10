@@ -23,13 +23,21 @@ void sim_emit(sim_t *s, uint32_t kind, uint32_t source, uint32_t value) {
 uint32_t sim_abi_version(void) { return SIM_ABI_VERSION; }
 
 sim_t *sim_create(uint32_t hz) {
-    if (hz < 1000 || hz > 133000000) return NULL;
+    return sim_create_target(SIM_TARGET_RP2040, hz);
+}
+
+sim_t *sim_create_target(uint32_t id, uint32_t hz) {
+    const target_t *target = sim_target(id);
+    if (!target || hz < 1000 || hz > target->caps.clock_max_hz) return NULL;
     sim_t *s = calloc(1, sizeof(*s));
     if (!s) return NULL;
-    s->flash = calloc(1, FLASH_SIZE); s->ram = calloc(1, RAM_SIZE);
+    s->target = target;
+    s->flash = calloc(1, target->caps.flash_size); s->ram = calloc(1, target->caps.ram_size);
     if (!s->flash || !s->ram) { sim_destroy(s); return NULL; }
-    s->hz = hz; s->stack = RAM_BASE + RAM_SIZE; s->entry = FLASH_BASE | 1; s->vector_base = FLASH_BASE;
-    if (sim_reset(s)) { sim_destroy(s); return NULL; }
+    s->hz = hz; s->stack = target->caps.ram_base + target->caps.ram_size;
+    s->entry = target->caps.flash_base | 1; s->vector_base = target->caps.flash_base;
+    s->reason = SIM_NO_IMAGE;
+    if (target->caps.execution_supported && sim_reset(s)) { sim_destroy(s); return NULL; }
     return s;
 }
 
@@ -42,7 +50,7 @@ void sim_destroy(sim_t *s) {
 const char *sim_error(const sim_t *s) { return s ? s->error : "Invalid simulator handle"; }
 
 int sim_reset(sim_t *s) {
-    if (!s) return -1;
+    if (sim_require_execution(s, "Reset")) return -1;
     sim_scheduler_reset(s);
     sim_cpu_reset(s);
     sim_gpio_reset(s);
@@ -60,6 +68,7 @@ int sim_reset(sim_t *s) {
 
 int sim_snapshot(sim_t *s, sim_snapshot_t *out) {
     if (!s || !out) return -1;
+    if (sim_require_execution(s, "ABI-1 snapshot; use sim_snapshot_v2")) return -1;
     memset(out, 0, sizeof(*out));
     out->time_ns = s->now; out->instructions = s->instructions; out->dropped_events = s->dropped;
     sim_cpu_snapshot(s, out);

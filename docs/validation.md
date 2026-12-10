@@ -1,5 +1,22 @@
 # Validation
 
+## Contextual help — 2026-12-10
+
+The Linux/offscreen suite passed **456 tests**, with 47 optional-prerequisite
+skips and four ROM-dependent runtime tests excluded because the checkout lacks
+the B2 ROM. The styled desktop validation also passed at **1366×768**, including
+keyboard source search, component editing/undo, wire cancellation, accessibility
+names and font preferences. The minimum main-window size remained below the
+requested laptop size.
+
+Help checks cover the four workspace topics, component-specific explanations,
+memory and execution controls, SDK/assistance setup, all runtime panels,
+detached-panel F1 handling and return of keyboard focus after closing help.
+Opening help sends no simulator commands, applies no settings and does not pause
+a running program. Text-entry checks cover Go to, component labels, and the
+shared device-path form: Enter on a question mark opens help without submitting
+the form; normal Enter/OK, Escape/Cancel and invalid-input behavior remain intact.
+
 ## Four workspace views — 2026-12-06
 
 The Linux/offscreen suite passed **430 tests**, with 47 optional-prerequisite

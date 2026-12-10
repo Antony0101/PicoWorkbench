@@ -6,8 +6,9 @@ import math
 import re
 from .demo import NAMES
 from .sdk_projects import SdkProjectSpec
+from .targets import get_target, starter_source
 
-SCHEMA = 1
+SCHEMA = 2
 PINS = {"led": ("signal",), "button": ("signal",), "pullup": ("signal",),
         "pulldown": ("signal",), "probe": ("signal",),
         "i2c_sensor": ("sda", "scl"), "ssd1306": ("sda", "scl"), "spi_loopback": ("mosi", "miso", "sck", "cs")}
@@ -46,6 +47,24 @@ class Project:
     build_startup: str | None = None
     sdk_project: SdkProjectSpec | None = None
     folder_project: bool = False
+    board: str = "pico"
+    arm_profile: str | None = None
+
+    @property
+    def target(self):
+        return get_target(self.board, self.arm_profile)
+
+    @classmethod
+    def for_board(cls, board="pico", arm_profile=None):
+        """Create an editable project without borrowing another chip's binary."""
+        target = get_target(board, arm_profile)
+        if target.board == "pico":
+            project = cls.demo()
+            project.arm_profile = target.arm_profile
+            return project
+        return cls(name="Pico 2 Arm project", board=target.board,
+                   arm_profile=target.arm_profile, builtin="",
+                   source_text=starter_source(target))
 
     @property
     def build_mode(self):
@@ -150,10 +169,11 @@ class Project:
         return project
 
     def endpoints(self) -> set[str]:
-        return {f"pico:GP{p}" for p in range(30)} | {
+        return {f"pico:GP{p}" for p in range(self.target.gpio_count)} | {
             f"{c.id}:{pin}" for c in self.components for pin in PINS.get(c.kind, ())}
 
     def validate(self):
+        target = self.target
         if not isinstance(self.folder_project, bool):
             raise ValueError('Invalid project folder flag')
         if self.sdk_project is not None:
@@ -170,11 +190,13 @@ class Project:
             raise ValueError('Build startup must be direct, sdk or rom')
         if self.builtin == 'micropython' and self.build_startup not in (None, 'rom'):
             raise ValueError('The MicroPython profile requires ROM boot')
-        if self.builtin not in NAMES:
+        if target.board != "pico" and self.builtin:
+            raise ValueError("Pico 2 has no bundled firmware; select target-specific source or firmware")
+        if self.builtin not in NAMES and not (target.board == "pico2" and self.builtin == ""):
             raise ValueError("Unknown bundled firmware")
         if self.source_text is not None and (not isinstance(self.source_text, str) or len(self.source_text) > 500_000):
             raise ValueError("Invalid embedded source text")
-        if not isinstance(self.clock_hz, int) or isinstance(self.clock_hz, bool) or not 1000 <= self.clock_hz <= 133_000_000:
+        if not isinstance(self.clock_hz, int) or isinstance(self.clock_hz, bool) or not 1000 <= self.clock_hz <= target.max_clock_hz:
             raise ValueError("Invalid virtual instruction clock")
         if len(self.components) > 128 or len(self.wires) > 512:
             raise ValueError("Project exceeds component/wire limits")
@@ -232,7 +254,7 @@ class Project:
         for key in ("firmware", "source", "linker", "bootrom"):
             value = getattr(self, key)
             paths[key] = os.path.relpath(self.resolve(value), path.parent) if value else ""
-        document = {"schema": SCHEMA, "board": "pico", "name": self.name,
+        document = {"schema": SCHEMA, "board": self.board, "arm_profile": self.target.arm_profile, "name": self.name,
                     "builtin": self.builtin,
                     "source_text": self.source_text,
                     "clock_hz": self.clock_hz, "startup": self.startup, **paths,
@@ -263,20 +285,30 @@ class Project:
 
     @classmethod
     def load(cls, path: Path):
+        path = Path(path)
         if path.is_dir():
             path = path / 'circuit.json'
         if path.stat().st_size > 1_000_000:
             raise ValueError("Project file is too large")
         d = json.loads(path.read_text())
-        if not isinstance(d, dict) or d.get("schema") != SCHEMA or d.get("board") != "pico":
+        if not isinstance(d, dict) or type(d.get("schema")) is not int or d.get("schema") not in (1, SCHEMA):
             raise ValueError("Unsupported project schema or board")
-        allowed = {"schema", "board", "name", "clock_hz", "startup", "build_startup", "bootrom", "firmware", "source", "source_text", "linker", "builtin", "components", "wires", "sdk_project", "folder_project"}
+        if d["schema"] == 1:
+            if d.get("board") != "pico" or "arm_profile" in d:
+                raise ValueError("Schema 1 supports only the RP2040 Pico board")
+            target = get_target()
+        else:
+            if not isinstance(d.get("arm_profile"), str):
+                raise ValueError("Schema 2 requires an explicit Arm profile")
+            target = get_target(d.get("board"), d["arm_profile"])
+        allowed = {"schema", "board", "arm_profile", "name", "clock_hz", "startup", "build_startup", "bootrom", "firmware", "source", "source_text", "linker", "builtin", "components", "wires", "sdk_project", "folder_project"}
         if set(d) - allowed:
             raise ValueError("Unknown project fields")
         try:
             project = cls(name=d.get("name", "Untitled circuit"), firmware=d.get("firmware", ""),
+                          board=target.board, arm_profile=target.arm_profile,
                           source=d.get("source", ""), linker=d.get("linker", ""),
-                          builtin=d.get("builtin", "blink"),
+                          builtin=d.get("builtin", "blink" if target.board == "pico" else ""),
                           source_text=d.get("source_text"),
                           folder_project=d.get('folder_project', False),
                           clock_hz=d.get("clock_hz", 1_000_000),

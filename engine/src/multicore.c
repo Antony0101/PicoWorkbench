@@ -180,6 +180,7 @@ bool sim_multicore_write(sim_t *s, uint32_t a, uint32_t value) {
 
 int sim_cores_snapshot(sim_t *s, sim_cores_snapshot_t *out) {
     if (!s || !out) return -1;
+    if (sim_require_execution(s, "ABI-1 core snapshot; use indexed v2 queries")) return -1;
     memset(out, 0, sizeof(*out));
     uc_context_save(s->cpu, s->contexts[s->active_core]);
     out->spinlocks = s->spinlocks; out->boot_stage = s->boot_stage;

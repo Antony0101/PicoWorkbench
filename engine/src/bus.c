@@ -218,11 +218,16 @@ static int load_elf(sim_t *s, const uint8_t *data, size_t length, bool sdk) {
     return sim_reset(s);
 }
 
-int sim_load_elf(sim_t *s, const uint8_t *data, size_t length) { return load_elf(s, data, length, false); }
-int sim_load_elf_sdk(sim_t *s, const uint8_t *data, size_t length) { return load_elf(s, data, length, true); }
+int sim_load_elf(sim_t *s, const uint8_t *data, size_t length) {
+    return sim_require_execution(s, "ELF loading") ? -1 : load_elf(s, data, length, false);
+}
+int sim_load_elf_sdk(sim_t *s, const uint8_t *data, size_t length) {
+    return sim_require_execution(s, "SDK ELF loading") ? -1 : load_elf(s, data, length, true);
+}
 
 int sim_peek_memory(sim_t *s, uint32_t address, uint8_t *out, size_t length) {
     if (!s || !out || !length || length > 65536) return -1;
+    if (sim_require_execution(s, "Memory inspection")) return -1;
     if (in_region(address, length, FLASH_BASE, FLASH_SIZE) || in_region(address, length, RAM_BASE, RAM_SIZE) ||
         ((s->sdk_mode || s->rom_mode) && in_region(address, length, 0, 0x4000)))
         return uc_mem_read(s->cpu, address, out, length) == UC_ERR_OK ? 0 : -1;

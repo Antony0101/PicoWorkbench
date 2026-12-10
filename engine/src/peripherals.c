@@ -403,12 +403,14 @@ void sim_peripherals_reset(sim_t *s) {
 
 int sim_get_device_request(sim_t *s, sim_device_request_t *out) {
     if (!s || !out) return -1;
+    if (sim_require_execution(s, "Device requests")) return -1;
     if (!s->request_pending) return 0;
     *out = s->request; return 1;
 }
 
 int sim_complete_device_request(sim_t *s, uint64_t id, uint32_t value, int ack) {
-    if (!s || !s->request_pending || s->request.id != id || value > 255) return -1;
+    if (sim_require_execution(s, "Device responses")) return -1;
+    if (!s->request_pending || s->request.id != id || value > 255) return -1;
     unsigned index = s->request.controller;
     if (s->request.bus == 0) {
         i2c_t *b = &s->i2c[index];

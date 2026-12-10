@@ -20,6 +20,37 @@ from PySide6.QtWidgets import (QDialog, QDialogButtonBox, QFileDialog, QFormLayo
 from ..build import ROOT, compiler, compile_flags
 from .editor import SourceEditor, utf16_length, py_index
 from .lsp import LspClient
+from .help import add_help, help_label, install_context_help, set_help
+
+
+ASSISTANCE_HELP = (
+    'Optional local language services provide completion, hover documentation, function signatures, '
+    'go-to-definition and live analysis messages. Basic editing, saving and simulation remain available without them.\n\n'
+    'clangd handles C source using the ARM compiler settings; SDK source also needs Pico SDK build metadata. '
+    'Pyright handles MicroPython source using matching API stubs. These checks help you edit code; '
+    'they do not establish that a peripheral or module is supported by the simulator.\n\n'
+    'Leave a field empty for automatic discovery or choose an existing local installation. '
+    'Apply + Restart saves the choices and restarts assistance for the current source. '
+    'The installation commands shown below are instructions to run yourself; opening this dialog does not run them.'
+)
+
+ASSISTANCE_FIELDS = {
+    'clangd': 'Select the clangd language-server executable, for example /usr/bin/clangd, or leave this empty for automatic discovery. '
+        'clangd supplies C completion, documentation, definitions and analysis diagnostics.\n\n'
+        'The ARM compiler is also needed so analysis uses the RP2040 target headers and options. '
+        'SDK/ROM source needs Pico SDK 2.2.0; assistance may configure a temporary analysis build to discover its headers. '
+        'For an attached multi-file SDK project, Configure the target first.',
+    'pyright-langserver': 'Select pyright-langserver, the Pyright language-server executable, or leave this empty for automatic discovery. '
+        'It is commonly installed with Node.js/npm and can be found in .tools/editor/node_modules/.bin.\n\n'
+        'The service analyses MicroPython source and supplies completion, documentation and type diagnostics. '
+        'Choose the language-server executable rather than the standalone pyright type-checking command. '
+        'Matching MicroPython stubs are needed too.',
+    'stubs': 'Select the folder containing the MicroPython 1.26 API stubs. '
+        'The application looks for machine.pyi and the standard-library stub files, including stdlib/builtins.pyi.\n\n'
+        'Stubs describe names, parameters and types for editor assistance. They are not a MicroPython interpreter, '
+        'do not run your code and do not add simulator hardware support. '
+        'Leave this empty to discover the checkout-local .tools/editor/micropython-stubs installation.'
+}
 
 
 def executable(name, configured=''):
@@ -125,10 +156,13 @@ class CodeAssistance(QObject):
     def set_context(self, language, startup, source_path=None):
         # Filename changes (Save As) start a fresh document session.
         context = (language, startup, str(source_path or ''))
+        target = getattr(getattr(self.parent(), 'project', None), 'target', None)
+        identity = target.identity if target else None
         if language == 'c' and source_path and Path(source_path).suffix == '.c':
             self.project_source_context = str(Path(source_path).resolve())
-        if context != self.context:
+        if context != self.context or identity != getattr(self, 'target_identity', None):
             self.context = context
+            self.target_identity = identity
             if not getattr(getattr(self.parent(), 'project', None), 'sdk_project', None):
                 self.build_source = None
                 self.build_items = []
@@ -163,6 +197,10 @@ class CodeAssistance(QObject):
                 old.deleteLater()
         self.cancel_preparation()
         if not self.context or not self.active or self.disposed:
+            return
+        target = getattr(getattr(self.parent(), 'project', None), 'target', None)
+        if target and not target.execution_supported:
+            self.status(f'{target.display_name}: code analysis is unavailable in this phase')
             return
         if os.environ.get('RP2040_CODE_ASSIST') == '0':
             self.status('Code assistance disabled by RP2040_CODE_ASSIST')
@@ -292,7 +330,8 @@ class CodeAssistance(QObject):
             self.status('SDK analysis configuration failed · ' + self.prepare_log[-800:])
             return
         try:
-            database = json.loads((self.root / 'sdk-editor/out/compile_commands.json').read_text())
+            from ..build import sdk_cache_directory
+            database = json.loads((sdk_cache_directory(self.root) / 'out/compile_commands.json').read_text())
             entry = next(e for e in database if Path(e['file']).name == 'editor.c')
             command = entry.get('arguments') or shlex.split(entry['command'])
             command = [str(self.source) if Path(arg) == Path(entry['file']) else arg for arg in command]
@@ -494,15 +533,24 @@ class CodeAssistance(QObject):
         preview.setWindowTitle(f'{path.name} — definition (read only)')
         preview.resize(850, 560)
         layout = QVBoxLayout(preview)
+        preview_help = ('This is a read-only preview opened by Go to definition. '
+            'It can show SDK headers, generated files or MicroPython stub definitions.\n\n'
+            'Use it to understand a declaration or API without changing that external file. '
+            'Editable project source opens in the main editor instead. Closing the preview preserves your source buffer and running program.')
+        install_context_help(preview, 'Definition preview', preview_help)
+        header = QHBoxLayout()
         label = QLabel(str(path))
         label.setWordWrap(True)
-        layout.addWidget(label)
+        header.addWidget(label, 1)
+        add_help(header, 'Read-only definition preview', preview_help, parent=preview)
+        layout.addLayout(header)
         editor = SourceEditor()
         editor.setAccessibleName('Read-only definition preview')
         editor.setFont(self.editor.font())
         editor.set_language('python' if path.suffix in ('.py', '.pyi') else 'c')
         editor.setPlainText(text)
         editor.setReadOnly(True)
+        set_help(editor, 'Read-only definition preview', preview_help)
         editor.go_to_line(start.get('line', 0) + 1, start.get('character', 0) + 1)
         layout.addWidget(editor)
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Close)
@@ -592,9 +640,13 @@ class CodeAssistance(QObject):
         dialog.setWindowTitle('Code assistance setup')
         dialog.resize(740, 480)
         layout = QVBoxLayout(dialog)
+        install_context_help(dialog, 'Code assistance setup', ASSISTANCE_HELP)
+        header = QHBoxLayout()
         info = QLabel('Local tools provide completion, documentation, definitions and diagnostics. Basic editing works without them.')
         info.setWordWrap(True)
-        layout.addWidget(info)
+        header.addWidget(info, 1)
+        add_help(header, 'Code assistance setup', ASSISTANCE_HELP, parent=dialog)
+        layout.addLayout(header)
         form = QFormLayout()
         fields = {}
         for key, title in [('clangd', 'clangd executable'), ('pyright-langserver', 'Pyright executable'), ('stubs', 'MicroPython 1.26 stubs directory')]:
@@ -602,19 +654,25 @@ class CodeAssistance(QObject):
             field = QLineEdit(self.settings.value(f'editor/{key}', '', str))
             field.setPlaceholderText('Auto-detect')
             field.setAccessibleName(title)
+            set_help(field, title, ASSISTANCE_FIELDS[key])
             fields[key] = field
             row.addWidget(field)
             browse = QPushButton('Browse…')
+            set_help(browse, 'Browse for ' + title, ASSISTANCE_FIELDS[key])
             def choose(checked=False, key=key, field=field):
                 path = QFileDialog.getExistingDirectory(dialog, 'Select MicroPython stubs') if key == 'stubs' else QFileDialog.getOpenFileName(dialog, 'Select language server executable')[0]
                 if path:
                     field.setText(path)
             browse.clicked.connect(choose)
             row.addWidget(browse)
-            form.addRow(title, row)
+            form.addRow(help_label(title, ASSISTANCE_FIELDS[key], parent=dialog), row)
         layout.addLayout(form)
         detected = QLabel()
         detected.setWordWrap(True)
+        set_help(detected, 'Detected language tools',
+            'Shows which language-server executables and MicroPython stub folder match the paths currently entered above. '
+            'This updates as you edit the fields. A found path still needs to be a working compatible installation. '
+            'Use Apply + Restart to start assistance with these choices.')
         def detect():
             rows = [f'{name}: {executable(name, fields[name].text()) or "not found"}' for name in ('clangd', 'pyright-langserver')]
             rows.append('Stubs: ' + str(stub_directory(fields['stubs'].text()) or 'not found (machine.pyi and stdlib required)'))
@@ -626,6 +684,10 @@ class CodeAssistance(QObject):
         instructions = QPlainTextEdit()
         instructions.setReadOnly(True)
         instructions.setAccessibleName('Code assistance installation instructions')
+        set_help(instructions, 'Optional language-tool installation instructions',
+            'Commands for installing optional editor tools and matching MicroPython stubs locally are shown here. '
+            'These are instructions, not an automatic installer. You can also choose existing installations in the fields above. '
+            'Simulator firmware and compiler output are separate from editor analysis.')
         instructions.setPlainText('Ubuntu / Debian: install clangd and Node.js/npm using your package manager.\n'
             'From the simulator checkout, install optional tools locally:\n\n'
             'npm install --prefix .tools/editor pyright@1.1.414\n'
@@ -638,6 +700,14 @@ class CodeAssistance(QObject):
         buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Apply | QDialogButtonBox.StandardButton.Close)
         apply = buttons.button(QDialogButtonBox.StandardButton.Apply)
         apply.setText('Apply + Restart')
+        set_help(apply, 'Apply paths and restart code assistance',
+            'Save the entered language-server and stub paths, then restart assistance for the current source. '
+            'Empty fields retain automatic discovery.\n\n'
+            'This restarts the editor service, while preserving your source text and the running simulated chip. '
+            'It does not compile, upload or execute the editor source.')
+        set_help(buttons.button(QDialogButtonBox.StandardButton.Close), 'Close code assistance setup',
+            'Close this dialog. Changes to tool paths are saved only when you press Apply + Restart. '
+            'Closing setup does not discard source edits or stop the running program.')
         def save():
             for key, field in fields.items():
                 self.settings.setValue(f'editor/{key}', field.text().strip())

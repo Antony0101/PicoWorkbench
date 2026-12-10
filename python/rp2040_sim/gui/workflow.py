@@ -5,12 +5,14 @@ import re
 
 from PySide6.QtCore import QThread, QTimer, Qt, Slot
 from PySide6.QtGui import QColor
-from PySide6.QtWidgets import (QApplication, QFileDialog, QInputDialog, QMessageBox,
+from PySide6.QtWidgets import (QApplication, QFileDialog, QMessageBox,
                               QListWidgetItem, QLineEdit, QPlainTextEdit)
 
 from .. import demo
 from ..project import Component, Project
 from .document import CircuitHistory, fingerprint
+from .help import ask_text
+from .help_content import CONTROLS
 
 
 class Workflow:
@@ -75,7 +77,9 @@ class Workflow:
         self.project_label.setToolTip(str(self.project.path or 'Project has not been saved'))
         overview = (f'{self.project.name}\n\n'
                     f'Project folder: {self.project.path.parent if self.project.path else "Not saved yet"}\n'
-                    f'Board: Raspberry Pi Pico / RP2040\n'
+                    f'Board: {self.project.target.display_name} / {self.project.target.chip.upper()}\n'
+                    f'Arm profile: {self.project.target.arm_profile}\n'
+                    f'Memory: {self.project.target.ram_size // 1024} KiB SRAM, {self.project.target.flash_size // (1024 * 1024)} MiB flash\n'
                     f'Source: {self.project.resolve(self.project.source) if self.project.source else "Editor buffer"}\n'
                     f'Firmware: {self.project.resolve(self.project.firmware) if self.project.firmware else self.project.builtin}\n'
                     f'Startup: {self.project.startup}\n'
@@ -84,6 +88,7 @@ class Workflow:
         if self.project.sdk_project:
             overview += f'\nPico SDK project: {self.project.resolve(self.project.sdk_project.root)}'
         self.project_details.setPlainText(overview)
+        self.clock_spin.setMaximum(self.project.target.max_clock_hz)
         python = self.project.builtin == 'micropython'
         language = 'python' if python else 'c'
         device = getattr(self, 'device_source_path', None)
@@ -103,7 +108,8 @@ class Workflow:
         self.update_sdk_enabled()
         pending = self.circuit_pending
         mode_pending = self.startup_pending
-        loaded = bool(self.state and self.state.loaded)
+        supported = self.project.target.execution_supported
+        loaded = bool(supported and self.state and self.state.loaded)
         files_busy = getattr(self, 'files_busy', False)
         idle = not self.running and not self.busy and not files_busy
         self.editor.setReadOnly(self.busy)
@@ -115,8 +121,8 @@ class Workflow:
         self.apply_action.setEnabled(idle and loaded and pending)
         self.run_n_button.setEnabled(idle and loaded and not pending and not mode_pending)
         self.clock_button.setEnabled(idle and loaded and not pending and not mode_pending)
-        self.clock_spin.setEnabled(idle and not pending)
-        self.instruction_spin.setEnabled(idle and not pending)
+        self.clock_spin.setEnabled(idle and not pending and supported)
+        self.instruction_spin.setEnabled(idle and not pending and supported)
         designing = self.current_workspace == 'Circuit'
         self.add_part_button.setEnabled(idle and designing)
         self.part_kind.setEnabled(idle and designing)
@@ -127,11 +133,18 @@ class Workflow:
                 'Connections changed · Apply circuit + Reset before execution' if pending else
                 'Logical GPIOs · click two ports to connect them')
         self.apply_action.setToolTip('Apply staged wiring/settings and restart execution. CPU/RAM and breakpoints reset; ROM flash files are retained.')
-        self.build_action.setEnabled(not self.busy and not files_busy and self.build_thread is None)
+        self.build_action.setEnabled(supported and not self.busy and not files_busy and self.build_thread is None)
         self.startup_combo.blockSignals(True)
         self.startup_combo.setCurrentIndex(self.startup_combo.findData(self.project.build_mode))
         self.startup_combo.blockSignals(False)
-        self.startup_combo.setEnabled(idle and self.build_thread is None and self.project.builtin != 'micropython')
+        self.startup_combo.setEnabled(supported and idle and self.build_thread is None and self.project.builtin != 'micropython')
+        self.serial_input.setEnabled(supported)
+        self.serial_send_button.setEnabled(supported and not self.busy)
+        for slider, _, _ in self.adc_sliders:
+            slider.setEnabled(supported)
+        if hasattr(self, 'memory_address'):
+            self.memory_address.setEnabled(supported)
+            self.memory_read_button.setEnabled(supported and not self.busy)
         self.startup_combo.setToolTip('Startup for the next F7 build. Changing it preserves source and the loaded program until a build succeeds. MicroPython uses ROM boot.')
         target = self.text_undo_target()
         editing = target is not None
@@ -183,6 +196,8 @@ class Workflow:
             manifest = getattr(self, 'loaded_manifest', None)
             matches = manifest and getattr(self, 'sdk_inputs_current', False) and self.source_path and manifest.matches(self.source_path, self.editor.toPlainText())
             self.identity_label.setText(f'{phase} · {name} · ' + ('Source matches loaded build' if matches else 'Build required for current source'))
+        if not supported:
+            self.identity_label.setText(f'{self.project.target.display_name} · project editing · execution requires Phase 2')
 
     def request(self, name, callback, **fields):
         self.request_number += 1
@@ -373,9 +388,11 @@ class Workflow:
         if component is None:
             return
         sensor = component.kind in ('i2c_sensor', 'ssd1306')
-        value, accepted = QInputDialog.getText(self, 'I²C sensor' if sensor else 'Component label',
+        value, accepted = ask_text(self, 'I²C sensor' if sensor else 'Component label',
             'Device address (hex or decimal)' if sensor else 'Label',
-            text=f'0x{component.address:02x}' if sensor else component.label)
+            text=f'0x{component.address:02x}' if sensor else component.label,
+            help_title='I²C device address' if sensor else 'Component label',
+            help_text=CONTROLS['i2c' if sensor else 'label'][1])
         if accepted:
             try:
                 value = int(value, 0) if sensor else value[:256]
@@ -415,10 +432,10 @@ class Workflow:
                 self.export_flash(lambda saved: continuation() if saved else None)
         self.request('inspect_flash', inspected)
 
-    def replace_document(self, project, text=None):
+    def replace_document(self, project, text=None, *, mark_dirty=False):
         if self.busy or self.build_thread is not None or not self.confirm_unsaved():
             return
-        text = text if text is not None else project.source_text if project.source_text is not None else demo.source(project.builtin)
+        text = text if text is not None else project.source_text if project.source_text is not None else demo.source(project.builtin) if project.builtin else ''
         def replace():
             def loaded(ok):
                 if not ok:
@@ -440,13 +457,15 @@ class Workflow:
                     if self.source_saved != text:
                         self.sdk_disk_hash = None
                 self.history = CircuitHistory()
-                self.saved_document = fingerprint(project, text)
+                self.saved_document = None if mark_dirty else fingerprint(project, text)
                 self._loading_document = False
                 self.clear_breakpoints()
+                self.clock_spin.setMaximum(project.target.max_clock_hz)
                 self.clock_spin.setValue(project.clock_hz)
                 self._read_symbols(project.resolve(project.firmware) if project.firmware else None)
                 self.refresh_circuit()
                 self.refresh_sdk_controls()
+                self.document_changed()
                 self.fault_banner.hide()
                 self.recovery.hide()
                 if project.builtin == 'micropython':
@@ -460,6 +479,34 @@ class Workflow:
         self.confirm_flash(replace)
 
     def new_project(self): self.replace_document(Project.demo())
+
+    def new_board_project(self):
+        from .targets import choose_target
+        target = choose_target(self, 'New project')
+        if target:
+            self.replace_document(Project.for_board(target.board))
+
+    def change_board(self):
+        if self.busy or self.build_thread is not None or getattr(self, 'files_busy', False):
+            return
+        from .targets import choose_target
+        from ..targets import starter_source
+        target = choose_target(self, 'Project board', self.project.board)
+        if target is None or target == self.project.target:
+            return
+        candidate = deepcopy(self.project)
+        candidate.board, candidate.arm_profile = target.board, target.arm_profile
+        candidate.firmware = candidate.linker = candidate.bootrom = ''
+        candidate.sdk_project = None
+        candidate.startup, candidate.build_startup = 'direct', None
+        candidate.builtin = '' if not target.execution_supported else 'blink'
+        text = self.editor.toPlainText()
+        # Retain authored source; replace untouched bundled starters with a
+        # matching starter so their MMIO addresses never silently cross chips.
+        if self.project.builtin and text == demo.source(self.project.builtin):
+            text = starter_source(target)
+        candidate.source_text = text
+        self.replace_document(candidate, text, mark_dirty=True)
     def new_workbench(self): self.replace_document(Project.workbench())
     def new_pio_blink(self): self.replace_document(Project.pio_blink())
     def new_dma_pio(self): self.replace_document(Project.dma_pio())
@@ -626,6 +673,9 @@ class Workflow:
             return False
 
     def open_firmware(self):
+        if not self.project.target.execution_supported:
+            self.error('Firmware loading for Pico 2 is unavailable until Phase 2.')
+            return
         filters = 'Direct-load ARM ELF (*.elf *.axf);;Pico SDK ELF — skip boot2 (*.elf *.axf);;RP2040 ROM boot (*.uf2 *.bin *.elf)'
         default = filters.split(';;')[{'direct': 0, 'sdk': 1, 'rom': 2}[self.project.build_mode]]
         name, selected = QFileDialog.getOpenFileName(self, 'Load firmware', '', filters, default)
@@ -648,6 +698,9 @@ class Workflow:
         self.confirm_flash(load)
 
     def build_source(self):
+        if not self.project.target.execution_supported:
+            self.error('Pico 2 builds and execution are unavailable until Phase 2.')
+            return
         if self.busy or self.build_thread is not None:
             return
         if self.circuit_pending:
@@ -663,13 +716,14 @@ class Workflow:
             return
         from .app import BuildTask
         try:
-            root = (self.project.path.parent if self.project.path else Path.cwd()) / 'build'
+            root = (self.project.path.parent if self.project.path else Path.cwd()) / 'build' / self.project.target.board / self.project.target.arm_profile / self.project.build_mode
             root.mkdir(parents=True, exist_ok=True)
             linker = self.project.resolve(self.project.linker) if self.project.linker else root / 'direct.ld'
             if not self.project.linker:
                 linker.write_text(demo.linker())
             self.build_text = self.editor.toPlainText()
-            self.build_task = BuildTask(self.build_text, root / 'editor.c', root / 'editor.elf', linker, self.project.build_mode, self.tool_options())
+            self.build_target_identity = self.project.target.identity
+            self.build_task = BuildTask(self.build_text, root / 'editor.c', root / 'editor.elf', linker, self.project.build_mode, self.tool_options(), target=self.project.target)
             self.build_thread = QThread(self)
             self.build_task.moveToThread(self.build_thread)
             self.build_thread.started.connect(self.build_task.run)
@@ -687,6 +741,9 @@ class Workflow:
 
     @Slot(object)
     def built(self, result):
+        if getattr(self, 'build_target_identity', self.project.target.identity) != self.project.target.identity:
+            self.logs.appendPlainText('Ignored build result for the previous board.')
+            return
         path, log, startup = result
         self.logs.appendPlainText(log + f'Built {path}')
         source = self.build_text
@@ -699,7 +756,7 @@ class Workflow:
                 self._read_symbols(path)
                 self.clear_breakpoints()
         def load():
-            self.request('load', loaded, path=path, startup=startup, source=source, discard_flash=self.discard_flash)
+            self.request('load', loaded, path=path, startup=startup, source=source, target=self.project.target.identity, discard_flash=self.discard_flash)
             self.discard_flash = False
         self.confirm_flash(load)
 
@@ -716,6 +773,11 @@ class Workflow:
             self.build_task.cancel()
 
     def export_flash(self, callback=None):
+        if not self.project.target.execution_supported:
+            self.error('Runtime flash export is unavailable for this target.')
+            if callable(callback):
+                callback(False)
+            return
         name, _ = QFileDialog.getSaveFileName(self, 'Export flash image', 'flash.bin', 'Flash binary (*.bin)')
         if name:
             self.request('save_flash', callback if callable(callback) else lambda ok: None, path=Path(name))
@@ -727,9 +789,14 @@ class Workflow:
         self.serial_input.clear()
 
     def read_memory(self):
+        if not self.project.target.execution_supported:
+            self.error('Runtime memory inspection is unavailable for this target.')
+            return
         try:
             address = int(self.memory_address.text(), 0)
-            length = 128 if 0x10000000 <= address < 0x10200000 or 0x20000000 <= address < 0x20042000 else 4
+            target = self.project.target
+            end = target.flash_end if target.flash_base <= address < target.flash_end else target.ram_end if target.ram_base <= address < target.ram_end else address + 4
+            length = min(128, end - address)
             self.send('memory', address=address, length=length)
         except ValueError:
             self.error('Enter a hexadecimal or decimal memory address')

@@ -1,0 +1,38 @@
+{
+  "schema": 1,
+  "board": "pico2",
+  "chip": "rp2350a",
+  "silicon_revision": "A4",
+  "platform": "rp2350-arm-s",
+  "initial_security_contract": "Secure privileged Thread/Handler; same-domain returns only; no Non-secure execution",
+  "unicorn": {
+    "version": "2.1.4",
+    "source_url": "https://codeload.github.com/unicorn-engine/unicorn/tar.gz/refs/tags/2.1.4",
+    "archive_sha256": "ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4"
+  },
+  "sdk": {
+    "version": "2.2.0",
+    "source_url": "https://codeload.github.com/raspberrypi/pico-sdk/tar.gz/refs/tags/2.2.0",
+    "archive_sha256": "dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35"
+  },
+  "compiler": {
+    "target": "arm-none-eabi",
+    "version": "16.2.0"
+  },
+  "specifications": [
+    {
+      "title": "Arm Cortex-M33 Devices Generic User Guide",
+      "document": "100235_0100_05_en",
+      "revision": "r1p0, issue 05, 2023-01-15",
+      "url": "https://documentation-service.arm.com/static/63e653688e13d11599a91c2a",
+      "sha256": "9730d7cdbfda49c33a39c8092a230e4d810edcf5388ea383067f8dd9c48a74fd"
+    },
+    {
+      "title": "RP2350 Datasheet",
+      "document": "RP-008373-DS-4",
+      "revision": "Release 9, build f6dffdf503a8, 2026-11-19",
+      "url": "https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008373-DS-4-rp2350-datasheet.pdf",
+      "sha256": "b048edd5bed92643912697e04c70f3e482c9b7db88375863d21faf1cae09c537"
+    }
+  ]
+}

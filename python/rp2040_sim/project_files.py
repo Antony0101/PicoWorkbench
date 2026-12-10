@@ -7,6 +7,7 @@ import os
 import shutil
 
 from . import demo
+from .targets import starter_linker
 
 
 EXCLUDED = {'.git', '.venv', '.tools', '__pycache__', '.pytest_cache', 'build', 'dist',
@@ -67,6 +68,7 @@ def _write_files(folder, files):
 def save_folder(project, folder, source_text):
     """Return a saved copy, leaving the current project intact on failure."""
     project.validate()
+    target = project.target
     folder = Path(folder).resolve()
     if not folder.is_dir():
         raise ValueError('Choose an existing project folder, or create one in the folder picker.')
@@ -102,14 +104,23 @@ def save_folder(project, folder, source_text):
         if value:
             original = project.resolve(value)
             relative = Path(default + original.suffix)
-            files[relative] = original.read_bytes()
+            content = original.read_bytes()
+            if target.board != 'pico':
+                if key == 'firmware':
+                    from .images import validate_elf
+                    if content[:4] != b'\x7fELF':
+                        raise ValueError('Pico 2 project firmware must be an explicitly selected Arm ELF; RP2350 UF2/ROM loading is not implemented')
+                    validate_elf(content, target=target, startup=project.startup)
+                elif key == 'bootrom':
+                    raise ValueError('Pico 2 ROM assets are not supported yet; an RP2040 B2 ROM cannot be reused')
+            files[relative] = content
             setattr(saved, key, str(folder / relative))
-        elif key == 'firmware' and not project.sdk_project:
+        elif key == 'firmware' and not project.sdk_project and target.board == 'pico':
             relative = Path('firmware.uf2' if project.builtin == 'micropython' else 'firmware.elf')
             files[relative] = demo.image(project.builtin)
             saved.firmware = str(folder / relative)
         elif key == 'linker' and not project.sdk_project and project.build_mode == 'direct':
-            files[Path('direct.ld')] = demo.linker().encode('utf-8')
+            files[Path('direct.ld')] = starter_linker(target).encode('utf-8')
             saved.linker = str(folder / 'direct.ld')
     saved.folder_project = True
     path = folder / 'circuit.json'

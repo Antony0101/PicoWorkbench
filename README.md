@@ -21,6 +21,10 @@ See the [compatibility matrix](docs/compatibility.md) before choosing a workload
 - Use the MicroPython UART REPL and manage files in simulated flash.
 - Open editor, output and inspector panels in separate windows sharing one chip.
 - Save circuit projects, export flash and replay recorded inputs from the CLI.
+- Create Pico 2 Arm projects, design circuits and save board-specific source/linker files.
+
+Pico 2 currently supports project editing; its firmware execution is planned for
+the next milestone. See [Pico 2 project support](docs/rp2350-phase1.md).
 
 PIO, DMA and two-core examples are included. Core-0 B2 ROM boot is supported
 following a separate ROM preparation step. USB/BOOTSEL transfers, an analog circuit
@@ -71,6 +75,10 @@ Runner contains a read-only live circuit, execution controls and inspectors;
 Info contains project details and build logs. **Ctrl+Alt+1–4** switches views.
 **Ctrl+J** opens or toggles Runner output. Use **↗** or **View → Panels** to open a tool in another window;
 close that window to dock it back. **View → Reset layout** restores the defaults.
+
+Click **?** beside a form or tool for an explanation, examples and useful details.
+Focus a control and press **F1** for its help; the question mark beside the view
+switches explains the current workspace.
 
 To edit and rebuild C, [install the ARM toolchain](docs/getting-started.md#build-your-own-c-code).
 **F7** builds and loads the source; **F5** runs it. The Startup selector chooses

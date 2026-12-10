@@ -8,6 +8,7 @@ from ..project import PINS
 from .menus import copy_action, popup_menu
 
 COLORS = {Drive.LOW: "#7593a6", Drive.HIGH: "#57e3b0", Drive.FLOATING: "#e6b961", Drive.CONFLICT: "#fc6e7c"}
+UNAVAILABLE_COLOR = '#63727e'
 PART_NAMES = {"led": "LED", "button": "Button", "probe": "Probe", "pullup": "Pull-up",
               "pulldown": "Pull-down", "i2c_sensor": "I²C sensor", "spi_loopback": "SPI loopback", "ssd1306": "OLED SSD1306"}
 
@@ -54,6 +55,7 @@ class Part(QGraphicsObject):
         self.component = component
         self.canvas_scene = scene
         self.state = Drive.FLOATING
+        self.available = scene.project.target.execution_supported
         self.device_text = "No transfers"
         self.display_frame = None
         self.display_image = None
@@ -85,17 +87,17 @@ class Part(QGraphicsObject):
         painter.drawText(QRectF(22, 10, 175 if len(self.ports) > 1 else 145, 20), title + " / " + self.component.id)
         kind = self.component.kind
         if kind == "led":
-            painter.setBrush(QColor(COLORS[self.state]))
+            painter.setBrush(QColor(COLORS[self.state] if self.available else UNAVAILABLE_COLOR))
             painter.setPen(Qt.PenStyle.NoPen)
             painter.drawEllipse(QPointF(46, 53), 13, 13)
             painter.setPen(QColor("#a5bdc9"))
-            painter.drawText(QRectF(73, 39, 100, 30), self.state.name)
+            painter.drawText(QRectF(73, 39, 100, 30), self.state.name if self.available else 'Unavailable')
         elif kind == "button":
             painter.setBrush(QColor("#357c6d" if self.down else "#29434f"))
             painter.drawRoundedRect(QRectF(24, 34, 138, 35), 6, 6)
             painter.setPen(QColor("#e6f4f5"))
             painter.drawText(QRectF(24, 34, 138, 35), Qt.AlignmentFlag.AlignCenter,
-                             "PRESSED" if self.down else "Hold button")
+                             ('PRESSED' if self.down else 'Hold button') if self.available else 'Unavailable')
         elif kind == 'ssd1306':
             painter.setRenderHint(QPainter.RenderHint.SmoothPixmapTransform, False)
             painter.fillRect(QRectF(68, 34, 128, 64), QColor('#02080c'))
@@ -118,8 +120,8 @@ class Part(QGraphicsObject):
             painter.drawText(QRectF(65, 33, 136, 45), Qt.TextFlag.TextWordWrap,
                              (f"I²C @ 0x{self.component.address:02X}\n" if kind == "i2c_sensor" else "SPI loopback\n") + self.device_text)
         else:
-            painter.setPen(QColor(COLORS[self.state]))
-            painter.drawText(QRectF(24, 37, 135, 30), self.state.name)
+            painter.setPen(QColor(COLORS[self.state] if self.available else UNAVAILABLE_COLOR))
+            painter.drawText(QRectF(24, 37, 135, 30), self.state.name if self.available else 'Unavailable')
         painter.setPen(QColor("#7897a6"))
         painter.setFont(QFont("Sans Serif", 8))
         painter.drawText(QRectF(22, height - 24, 170, 20), self.component.label[:25] or "Digital signal")
@@ -129,6 +131,9 @@ class Part(QGraphicsObject):
             event.ignore()
             return
         if self.component.kind == "button" and QRectF(24, 34, 138, 35).contains(event.pos()):
+            if not self.available:
+                event.ignore()
+                return
             self.down = True
             self.canvas_scene.button.emit(self.component.id, True)
             self.update()
@@ -195,22 +200,23 @@ class CircuitScene(QGraphicsScene):
         self.pending = None
         self.highlighted = set()
         self.project = project
+        target = project.target
         self.canvas_title = self.label("CIRCUIT DESIGN", 25, 10, 10, "#5dd7b5")
         self.canvas_hint = self.label("Right-click for actions · click two ports to wire · drag parts", 25, 35, 9)
         board = self.addRect(175, 95, 250, 635, QPen(QColor("#387969"), 2), QColor("#153d37"))
         board.setZValue(-1)
-        self.label("RP2040", 247, 115, 19, "#d8f8eb")
+        self.label('PICO 2' if target.board == 'pico2' else 'RP2040', 247, 115, 19, "#d8f8eb")
         self.label("LOGICAL GPIOs", 245, 152, 9, "#a2cdbf")
         self.label("LOGICAL GPIO VIEW", 236, 690, 8, "#79bea7")
         chip = self.addRect(248, 355, 105, 100, QPen(QColor("#34575a"), 2), QColor("#18282e"))
         chip.setZValue(-1)
-        self.label("RP2040", 267, 384, 12, "#d1e0df")
-        self.label("Cortex-M0+", 260, 413, 8)
+        self.label(target.chip.upper(), 263, 384, 12, "#d1e0df")
+        self.label(target.cpu, 260, 413, 8)
         self.onboard_led = self.addEllipse(291, 215, 14, 14, QPen(QColor("#72aa88")), QColor("#425769"))
         self.label("GP25 LED", 263, 237, 8)
-        for p in range(30):
-            left = p < 15
-            row = p if left else 29 - p
+        for p in range(target.gpio_count):
+            left = p < (target.gpio_count + 1) // 2
+            row = p if left else target.gpio_count - 1 - p
             x, y = (175 if left else 425), 195 + row * 32
             port = Port(f"pico:GP{p}", QPointF(x, y), self)
             self.addItem(port)
@@ -292,21 +298,30 @@ class CircuitScene(QGraphicsScene):
             item.setPath(path)
 
     def display(self, snapshot, pins, running, devices=None, endpoints=None, displays=None):
-        self.running = running
-        for p in range(30):
-            self.ports[f"pico:GP{p}"].setBrush(QColor(COLORS[snapshot.pin(p)]))
-            self.ports[f'pico:GP{p}'].setToolTip(f'pico:GP{p} · {snapshot.pin(p).name} · logical GPIO, not header number')
-        self.onboard_led.setBrush(QColor(COLORS[snapshot.pin(25)]))
+        available = getattr(snapshot, 'available', True) and self.project.target.execution_supported
+        self.running = running and available
+        pin_state = lambda pin: snapshot.pin(pin) if available and pin is not None else Drive.FLOATING
+        for p in range(self.project.target.gpio_count):
+            self.ports[f"pico:GP{p}"].setBrush(QColor(COLORS[pin_state(p)] if available else UNAVAILABLE_COLOR))
+            description = pin_state(p).name if available else 'Unavailable · execution is not implemented'
+            self.ports[f'pico:GP{p}'].setToolTip(f'pico:GP{p} · {description} · logical GPIO, not header number')
+        self.onboard_led.setBrush(QColor(COLORS[pin_state(25)] if available else UNAVAILABLE_COLOR))
         for key, part in self.parts.items():
-            part.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, self.editable and not running)
-            part.state = snapshot.pin(pins[key]) if key in pins else Drive.FLOATING
-            part.device_text = (devices or {}).get(key, "No transfers")
-            if key in (displays or {}):
+            part.available = available
+            part.setFlag(QGraphicsItem.GraphicsItemFlag.ItemIsMovable, self.editable and not self.running)
+            part.state = pin_state(pins.get(key))
+            part.device_text = (devices or {}).get(key, "No transfers") if available else 'Execution unavailable'
+            if available and key in (displays or {}):
                 part.display_frame = displays[key]
+            elif not available:
+                part.display_frame = None
+                part.down = False
             for port in part.ports.values():
                 pin = (endpoints or {}).get(port.endpoint)
-                state = snapshot.pin(pin) if pin is not None else part.state
-                port.setBrush(QColor(COLORS[state]))
+                state = pin_state(pin) if pin is not None else part.state
+                port.setBrush(QColor(COLORS[state] if available else UNAVAILABLE_COLOR))
+                if not available:
+                    port.setToolTip(port.endpoint + ' · runtime state unavailable')
             part.update()
         for a, b, wire in self.wire_items:
             endpoint = a if a.startswith("pico:GP") else b
@@ -314,9 +329,10 @@ class CircuitScene(QGraphicsScene):
                 pin = int(endpoint.split("GP")[1])
             else:
                 pin = (endpoints or {}).get(endpoint, pins.get(endpoint.split(":")[0]))
-            state = snapshot.pin(pin) if pin is not None else Drive.FLOATING
-            wire.setData(1, COLORS[state])
-            wire.setPen(QPen(QColor('#fcdd8a' if a in self.highlighted else COLORS[state]), 3 if wire.isSelected() or a in self.highlighted else 2))
+            state = pin_state(pin)
+            color = COLORS[state] if available else UNAVAILABLE_COLOR
+            wire.setData(1, color)
+            wire.setPen(QPen(QColor('#fcdd8a' if a in self.highlighted else color), 3 if wire.isSelected() or a in self.highlighted else 2))
 
 
 class CircuitView(QGraphicsView):

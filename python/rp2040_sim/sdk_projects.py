@@ -21,6 +21,8 @@ import uuid
 
 from elftools.elf.elffile import ELFFile
 from .sdk_tools import ToolchainProfile
+from .targets import resolve_target
+from .build import require_build_target, target_build_identity
 
 RESERVED = {'PICO_BOARD', 'PICO_PLATFORM', 'PICO_SDK_PATH', 'PICO_TOOLCHAIN_PATH',
             'PICO_COMPILER', 'PICO_NO_PICOTOOL', 'CMAKE_BUILD_TYPE', 'CMAKE_GENERATOR',
@@ -96,28 +98,54 @@ class BuildManifest:
     elf_sha256: str
     verified: bool
     reasons: tuple[str, ...] = ()
-    schema: int = 1
+    schema: int = 2
     text_hashes: dict[str, str] = field(default_factory=dict)
+    board: str = 'pico'
+    chip: str = 'rp2040'
+    arm_profile: str = 'rp2040-arm'
+    startup: str = 'sdk'
+    model_version: int = 1
+    compiler_flags: tuple[str, ...] = ('-mcpu=cortex-m0plus', '-mthumb')
+    rom_sha256: str = ''
+    cache_variables: dict[str, str] = field(default_factory=dict)
 
     def to_dict(self):
         return asdict(self)
 
     @classmethod
-    def load(cls, elf):
+    def load(cls, elf, *, target=None, board=None, arm_profile=None, startup=None, rom_sha256=None):
         path = Path(str(elf) + '.manifest.json')
         try:
             if path.stat().st_size > 20_000_000:
                 return None
             data = json.loads(path.read_text())
+            if not isinstance(data, dict) or type(data.get('schema')) is not int or data.get('schema') not in (1, 2):
+                return None
+            identity_fields = {'board', 'chip', 'arm_profile', 'startup', 'model_version', 'compiler_flags', 'rom_sha256', 'cache_variables'}
+            if data['schema'] == 2 and not identity_fields <= data.keys():
+                return None
             result = cls(**data)
+            selected = resolve_target(target, board=board, arm_profile=arm_profile)
+            own = resolve_target(board=result.board, arm_profile=result.arm_profile)
+            SdkProjectSpec(result.root, cache_variables=result.cache_variables).validate()
             hashes = (result.inputs, result.text_hashes)
-            if (result.schema != 1 or result.verified is not True or
+            if (result.schema not in (1, 2) or result.verified is not True or
+                (result.schema == 1 and own.native_id != 0) or
+                type(result.model_version) is not int or result.model_version != own.model_version or
+                result.chip != own.chip or result.startup not in ('sdk', 'rom') or
+                not isinstance(result.compiler_flags, (tuple, list)) or tuple(result.compiler_flags) != own.compiler_flags or
+                not isinstance(result.rom_sha256, str) or (result.rom_sha256 and not re.fullmatch('[0-9a-f]{64}', result.rom_sha256)) or
+                not isinstance(result.cache_variables, dict) or any(not isinstance(k, str) or not isinstance(v, str) for k, v in result.cache_variables.items()) or
+                not result.matches_target(selected, startup=startup, rom_sha256=rom_sha256) or
                 not isinstance(result.root, str) or not Path(result.root).is_absolute() or
                 not isinstance(result.target, str) or not result.target or
                 not isinstance(result.session, str) or not result.session or
                 type(result.generation) is not int or result.generation < 0 or
                 result.configuration not in ('Debug', 'RelWithDebInfo') or
                 not isinstance(result.toolchain, dict) or
+                result.toolchain.get('board', own.board) != own.board or
+                result.toolchain.get('arm_profile', own.arm_profile) != own.arm_profile or
+                tuple(result.toolchain.get('compiler_flags', own.compiler_flags)) != own.compiler_flags or
                 not isinstance(result.reasons, (list, tuple)) or not all(isinstance(r, str) for r in result.reasons) or
                 any(not isinstance(group, dict) or any(not isinstance(p, str) or not Path(p).is_absolute() or
                     not isinstance(h, str) or not re.fullmatch('[0-9a-f]{64}', h) for p, h in group.items()) for group in hashes) or
@@ -126,6 +154,24 @@ class BuildManifest:
             return result
         except (ValueError, OSError, TypeError):
             return None
+
+    @property
+    def target_identity(self):
+        return resolve_target(board=self.board, arm_profile=self.arm_profile).identity
+
+    @property
+    def build_identity(self):
+        return {**target_build_identity(board=self.board, arm_profile=self.arm_profile,
+                    startup=self.startup, rom_sha256=self.rom_sha256),
+                'compiler_flags': list(self.compiler_flags), 'cache_variables': dict(self.cache_variables)}
+
+    def matches_target(self, target=None, *, board=None, arm_profile=None, startup=None, rom_sha256=None):
+        selected = resolve_target(target, board=board, arm_profile=arm_profile)
+        return (self.board == selected.board and self.chip == selected.chip and
+                self.arm_profile == selected.arm_profile and self.model_version == selected.model_version and
+                tuple(self.compiler_flags) == selected.compiler_flags and
+                (startup is None or self.startup == startup) and
+                (rom_sha256 is None or self.rom_sha256 == rom_sha256))
 
     def current(self):
         if not self.verified:
@@ -204,17 +250,26 @@ class InputWatch:
 
 class ProjectBuilder:
     def __init__(self, spec, profile, *, session=None, generation=0, cache_root=None,
-                 log=None, configure_timeout=120, build_timeout=300):
+                 log=None, configure_timeout=120, build_timeout=300, target=None, board=None,
+                 arm_profile=None, startup='sdk', rom_sha256=''):
         spec.validate()
         self.spec, self.profile = spec, profile
+        self.target_profile = resolve_target(target, board=board, arm_profile=arm_profile)
+        self.target_identity = self.target_profile.identity
+        if startup not in ('sdk', 'rom'):
+            raise ValueError('SDK projects require SDK or ROM startup')
+        if not isinstance(rom_sha256, str) or (rom_sha256 and not re.fullmatch('[0-9a-f]{64}', rom_sha256)):
+            raise ValueError('Invalid ROM identity')
+        self.startup, self.rom_sha256 = startup, rom_sha256
+        self.build_identity = target_build_identity(self.target_profile, startup=startup, rom_sha256=rom_sha256)
         self.root = Path(spec.root).expanduser().resolve()
         if not (self.root / 'CMakeLists.txt').is_file():
             raise ValueError(f'No CMakeLists.txt in {self.root}')
         self.session = session or uuid.uuid4().hex
         self.generation = generation
-        identity = [str(self.root), profile.identity, spec.configuration, spec.cache_variables, 'Unix Makefiles']
+        identity = [str(self.root), profile.identity, self.build_identity, spec.configuration, spec.cache_variables, 'Unix Makefiles']
         key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()[:32]
-        base = Path(cache_root or Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'picoworkbench/sdk-projects')
+        base = Path(cache_root or Path(os.environ.get('XDG_CACHE_HOME', Path.home() / '.cache')) / 'picoworkbench/sdk-projects').expanduser().resolve()
         self.cache = base / key
         self.timeout, self.build_timeout = configure_timeout, build_timeout
         self.log_callback = log or (lambda text: None)
@@ -336,10 +391,16 @@ class ProjectBuilder:
             raise RuntimeError(f'SDK command exited {code}\n' + ''.join(self.logs)[-12000:])
 
     def configure(self):
+        require_build_target(self.target_profile, sdk=True)
         with self.locked():
             return self._configure()
 
     def _configure(self):
+        require_build_target(self.target_profile, sdk=True)
+        if (self.profile.board != self.target_profile.board or
+            self.profile.arm_profile != self.target_profile.arm_profile or
+            tuple(self.profile.compiler_flags) != self.target_profile.compiler_flags):
+            raise ValueError('SDK toolchain profile differs from the selected target')
         query = self.cache / '.cmake/api/v1/query/client-picoworkbench/query.json'
         atomic_write(query, json.dumps({'client': {'session': self.session, 'generation': self.generation},
             'requests': [{'kind': kind, 'version': version} for kind, version in
@@ -349,7 +410,8 @@ class ProjectBuilder:
             f'-DPICO_SDK_PATH={profile.sdk}', f'-DPICO_TOOLCHAIN_PATH={Path(profile.compiler).parent.parent}',
             f'-DCMAKE_C_COMPILER={profile.compiler}',
             f'-DCMAKE_CXX_COMPILER={str(Path(profile.compiler).with_name(Path(profile.compiler).name.replace("gcc", "g++")))}',
-            f'-DCMAKE_MAKE_PROGRAM={profile.make}', '-DPICO_BOARD=pico', '-DPICO_PLATFORM=rp2040',
+            f'-DCMAKE_MAKE_PROGRAM={profile.make}', f'-DPICO_BOARD={self.target_profile.board}',
+            f'-DPICO_PLATFORM={self.target_profile.sdk_platform}',
             '-DPICO_NO_PICOTOOL=1', f'-DCMAKE_BUILD_TYPE={self.spec.configuration}',
             '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DPICO_STDIO_UART=1', '-DPICO_STDIO_USB=0',
             '-DCMAKE_C_FLAGS_INIT=-fdiagnostics-color=never -fdiagnostics-column-unit=byte',
@@ -379,7 +441,8 @@ class ProjectBuilder:
         if not {'codemodel', 'cache', 'toolchains', 'cmakeFiles'} <= objects.keys():
             raise ValueError('Incomplete CMake File API reply')
         cache = {entry['name']: entry['value'] for entry in objects['cache']['entries']}
-        for key, expected in [('PICO_BOARD', 'pico'), ('PICO_PLATFORM', 'rp2040'), ('CMAKE_BUILD_TYPE', self.spec.configuration)]:
+        for key, expected in [('PICO_BOARD', self.target_profile.board),
+                              ('PICO_PLATFORM', self.target_profile.sdk_platform), ('CMAKE_BUILD_TYPE', self.spec.configuration)]:
             if cache.get(key) != expected:
                 raise ValueError(f'Unsupported configured {key}: {cache.get(key)}')
         for key, expected in [('CMAKE_C_COMPILER', self.profile.compiler), ('PICO_SDK_PATH', self.profile.sdk)]:
@@ -464,6 +527,7 @@ class ProjectBuilder:
         return result
 
     def build(self, output=None):
+        require_build_target(self.target_profile, sdk=True)
         with self.locked():
             self.watcher = InputWatch([self.root], self.cache)
             try:
@@ -512,6 +576,8 @@ class ProjectBuilder:
                 segments = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
                 if not segments or not any(s['p_paddr'] == 0x10000000 and s['p_filesz'] >= 264 for s in segments):
                     raise ValueError('Selected ELF lacks RP2040 flash/boot2 vectors')
+                from .images import validate_elf
+                validate_elf(data, target=self.target_profile)
                 self.check_cancelled()
                 required = set(self.cmake_inputs) | set(target.sources) | target_dependencies | set(target.generated)
                 after = {path: value for path, value in after.items() if path in required}
@@ -523,7 +589,11 @@ class ProjectBuilder:
                         except UnicodeError:
                             pass
                 manifest = BuildManifest(self.session, self.generation, str(self.root), target.name,
-                    self.spec.configuration, self.profile.to_dict(), after, hashlib.sha256(data).hexdigest(), not reasons, tuple(reasons), text_hashes=text_hashes)
+                    self.spec.configuration, self.profile.to_dict(), after, hashlib.sha256(data).hexdigest(), not reasons, tuple(reasons), text_hashes=text_hashes,
+                    board=self.target_profile.board, chip=self.target_profile.chip, arm_profile=self.target_profile.arm_profile,
+                    startup=self.startup, model_version=self.target_profile.model_version,
+                    compiler_flags=self.target_profile.compiler_flags, rom_sha256=self.rom_sha256,
+                    cache_variables=dict(self.spec.cache_variables))
                 result_dir = self.cache / 'results' / self.session / str(self.generation)
                 published = result_dir / (target.name + '.elf')
                 atomic_write(published, data)

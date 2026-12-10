@@ -4,7 +4,18 @@ from dataclasses import dataclass
 from PySide6.QtCore import QByteArray, QObject, QSignalBlocker, QSize, Qt
 from PySide6.QtGui import QAction
 from PySide6.QtWidgets import (QApplication, QHBoxLayout, QLabel, QMainWindow,
-    QMenu, QPushButton, QToolBar, QVBoxLayout, QWidget)
+    QMenu, QPushButton, QToolBar, QToolButton, QVBoxLayout, QWidget)
+
+from .help import TITLE_PROPERTY, TEXT_PROPERTY, add_help, set_help, show_help
+from .help_content import WORKSPACES
+
+
+PANEL_WINDOWS_HELP = (
+    'Open a tool in its own window while it continues to share the same simulated chip, source buffer and captured data. '
+    'This does not create another project or another running Pico.\n\n'
+    'Dock back, or close the panel window, to return it to its main view. Show main window brings the owning app forward. '
+    'View → Panels can find a tool again, and Dock all panels brings every tool back without clearing the project.\n\n'
+    'Run, Pause, build and save shortcuts belong to the panel’s owning session. The main window closes the entire session; closing a tool window only docks that tool.')
 
 
 def fit_on_screen(window):
@@ -87,9 +98,11 @@ class FloatingPanel(QMainWindow):
         toolbar.setMovable(False)
         self.addToolBar(toolbar)
         dock = QAction('Dock back', self)
+        set_help(dock, 'Dock this panel back', PANEL_WINDOWS_HELP)
         dock.triggered.connect(lambda: manager.dock(panel.key))
         toolbar.addAction(dock)
         show = QAction('Show main window', self)
+        set_help(show, 'Show the owning app window', PANEL_WINDOWS_HELP)
         show.triggered.connect(manager.show_main)
         toolbar.addAction(show)
         if panel.key == 'editor':
@@ -133,6 +146,15 @@ class PanelManager(QObject):
         self.placeholder.hide()
 
     def register(self, key, widget, home, title):
+        if not widget.property(TEXT_PROPERTY):
+            questions = [button for button in widget.findChildren(QToolButton)
+                         if button.property('contextHelpButton')]
+            if questions:
+                set_help(widget, questions[0].property(TITLE_PROPERTY), questions[0].property(TEXT_PROPERTY))
+            else:
+                destination = {'editor': 'Code', 'circuit': 'Circuit', 'inspector': 'Runner',
+                               'output': 'Runner', 'info': 'Info'}[home.group]
+                set_help(widget, *WORKSPACES[destination])
         panel = Panel(key, title, widget, home)
         self.panels[key] = panel
         if isinstance(home, TabHome):
@@ -144,6 +166,7 @@ class PanelManager(QObject):
         detach.triggered.connect(lambda: self.detach(key))
         dock = menu.addAction('Dock back')
         dock.triggered.connect(lambda: self.dock(key))
+        menu.addAction('What does this panel do?', lambda: self.show_panel_help(key))
         menu.aboutToShow.connect(lambda: (detach.setEnabled(panel.host is None),
                                          dock.setEnabled(panel.host is not None)))
 
@@ -160,6 +183,7 @@ class PanelManager(QObject):
         self.menu.addAction('Dock all panels', lambda: self.dock_all())
         self._button(w.editor_pane.header, lambda: 'editor')
         self._button(w.inspector_header, lambda: self.selected(self.inspector_home))
+        self.inspector_help_button = add_help(w.inspector_header, *WORKSPACES['Runner'], parent=w)
         self._button(w.properties_header, lambda: 'properties')
         output_button = self._button(None, lambda: self.selected(self.output_home))
         w.tabs.setCornerWidget(output_button, Qt.Corner.TopRightCorner)
@@ -179,6 +203,7 @@ class PanelManager(QObject):
         button.setMaximumWidth(34)
         button.setToolTip('Open in separate window')
         button.setAccessibleName('Open panel in separate window')
+        set_help(button, 'Open panel in a separate window', PANEL_WINDOWS_HELP)
         button.clicked.connect(lambda: self.detach(selected()))
         if layout is not None:
             layout.addWidget(button)
@@ -193,6 +218,7 @@ class PanelManager(QObject):
             menu = QMenu(widget)
             menu.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
             menu.addAction('Open in separate window', lambda: self.detach(key))
+            menu.addAction('What does this panel do?', lambda: self.show_panel_help(key))
             menu.popup(widget.mapToGlobal(pos))
             self.context_menu = menu
         widget.customContextMenuRequested.connect(open_menu)
@@ -211,6 +237,14 @@ class PanelManager(QObject):
                 w.inspector_choice.addItem(w.inspector.tabText(i),
                                            self.key_for_widget(w.inspector.widget(i)))
             w.inspector_choice.setCurrentIndex(w.inspector.currentIndex())
+        panel = w.inspector.currentWidget()
+        if panel is not None:
+            set_help(self.inspector_help_button, panel.property(TITLE_PROPERTY), panel.property(TEXT_PROPERTY))
+
+    def show_panel_help(self, key):
+        panel = self.panels.get(key)
+        if panel is not None:
+            return show_help(panel.widget, panel.widget.property(TITLE_PROPERTY), panel.widget.property(TEXT_PROPERTY))
 
     def choose_inspector(self, index):
         key = self.window.inspector_choice.itemData(index)
@@ -220,7 +254,9 @@ class PanelManager(QObject):
     def owns_widget(self, widget):
         if widget is None:
             return False
-        top = widget.window()
+        # Some owned panels keep their application owner as a ``window``
+        # attribute. Call the Qt method without that Python attribute lookup.
+        top = QWidget.window(widget)
         return top is self.window or any(p.host is top for p in self.panels.values())
 
     def detach(self, key):

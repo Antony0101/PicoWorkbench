@@ -1,0 +1,1054 @@
+{
+  "created_utc": "2026-12-10T08:14:18.711872+00:00",
+  "full_report_sha256": "fec8c39f472a2b2d883887e357960a1e235dad21c32334354d5bd01ac15c72cb",
+  "host_sources_sha256": {
+    "tools/probe_rp2350.py": "24710569f554bc70b89fd0f2178faf0abb32192fe75ffb795f9274ab4a7b1235",
+    "tools/rp2350_probe/__init__.py": "1f215e84948e16485fd7ecf777a0114dc8280591922355d4d39a2ddaebe9f8f5",
+    "tools/rp2350_probe/backend.py": "0ab1388cacb0f4d13fd85c49cbed1116a10d610e86cc0b3322cd66e059252cfc",
+    "tools/rp2350_probe/backend/fp_permission.c": "450d1bd7f433334acf33f8c9697bae7f500526ef06143eca3716ee9d209cd75f",
+    "tools/rp2350_probe/backend/probe_mclass.c": "5fd95983e4f6d1e3837af9d38e98d991f3e44d53a082376a557358c07fec74d3",
+    "tools/rp2350_probe/backend/probe_mclass.h": "67607c9f61615391d98759b7610b5fe9bad4a3e4a01a15d2933b5bfcccdf376e",
+    "tools/rp2350_probe/backend/state.S": "bf5420efd2a5702338d673a521db015b1336f86676b81691d20a42ad79baa31b",
+    "tools/rp2350_probe/backend/state.ld": "0cd46a19163185a309ba1c9887fc248d7a1cf706bfc21db3af10a357c3535169",
+    "tools/rp2350_probe/cpu.py": "ba50fe197931f0504f6630a9403d7b69e39e640dc9cfe1a0d5975f54bca1bedd",
+    "tools/rp2350_probe/exceptions.py": "92017624b52069d1362a36a42b864a254dede8749c5f62127c50ed87965ce5e4",
+    "tools/rp2350_probe/runner.py": "ab1d65e1e2d936fb85f01cb4117b123412a5edc4f060b8d0aa494ac8b87d4e16",
+    "tools/rp2350_probe/sdk.py": "9d343801714ee7a99cfc71931cff1b2ac1a9557ac831bb11e7cc10cdece1e92f"
+  },
+  "profile": {
+    "board": "pico2",
+    "chip": "rp2350a",
+    "compiler": {
+      "target": "arm-none-eabi",
+      "version": "16.2.0"
+    },
+    "initial_security_contract": "Secure privileged Thread/Handler; same-domain returns only; no Non-secure execution",
+    "platform": "rp2350-arm-s",
+    "schema": 1,
+    "sdk": {
+      "archive_sha256": "dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35",
+      "source_url": "https://codeload.github.com/raspberrypi/pico-sdk/tar.gz/refs/tags/2.2.0",
+      "version": "2.2.0"
+    },
+    "silicon_revision": "A4",
+    "specifications": [
+      {
+        "document": "100235_0100_05_en",
+        "revision": "r1p0, issue 05, 2023-01-15",
+        "sha256": "9730d7cdbfda49c33a39c8092a230e4d810edcf5388ea383067f8dd9c48a74fd",
+        "title": "Arm Cortex-M33 Devices Generic User Guide",
+        "url": "https://documentation-service.arm.com/static/63e653688e13d11599a91c2a"
+      },
+      {
+        "document": "RP-008373-DS-4",
+        "revision": "Release 9, build f6dffdf503a8, 2026-11-19",
+        "sha256": "b048edd5bed92643912697e04c70f3e482c9b7db88375863d21faf1cae09c537",
+        "title": "RP2350 Datasheet",
+        "url": "https://pip-assets.raspberrypi.com/categories/1214-rp2350/documents/RP-008373-DS-4-rp2350-datasheet.pdf"
+      }
+    ],
+    "unicorn": {
+      "archive_sha256": "ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4",
+      "source_url": "https://codeload.github.com/unicorn-engine/unicorn/tar.gz/refs/tags/2.1.4",
+      "version": "2.1.4"
+    }
+  },
+  "profile_sha256": "221743d56f736d7f775817c8a6fa4cb177b6161066db21598d36a0f947e4a1c9",
+  "reproduce": ".venv/bin/python tools/probe_rp2350.py --sdk-path /path/to/pico-sdk-2.2.0 --backend-source-archive /path/to/unicorn-2.1.4.tar.gz",
+  "results": {
+    "backend": {
+      "backend": {
+        "native_library": "/home/tony/Work/Experiments/PicoWorkbench/.venv/lib/python3.14/site-packages/unicorn/lib/libunicorn.so.2",
+        "native_sha256": "ddb196ec82b52e502c18e4a34478bf7b9f61c83c2ebaa95c74d8ded45a95da9c",
+        "python_version": "2.1.4"
+      },
+      "build": {
+        "archive_sha256": "ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4",
+        "build_command": [
+          "cmake",
+          "--build",
+          "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/native-build",
+          "--target",
+          "unicorn",
+          "--parallel",
+          "4"
+        ],
+        "configure_command": [
+          "cmake",
+          "-S",
+          "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/source/unicorn-2.1.4",
+          "-B",
+          "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/native-build",
+          "-G",
+          "Ninja",
+          "-DUNICORN_ARCH=arm",
+          "-DUNICORN_BUILD_TESTS=OFF",
+          "-DUNICORN_INSTALL=OFF",
+          "-DCMAKE_BUILD_TYPE=Release"
+        ],
+        "host_compiler": "/usr/bin/cc",
+        "host_compiler_version": "cc (GCC) 16.2.1 20260810",
+        "library": "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/native-build/libunicorn.so.2",
+        "library_sha256": "64de6bd6914fc5b3b500c79c379d586fbf65a8652bca8b213a2cd8f9bb2811e8",
+        "log": "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/backend-build.log",
+        "patch_sha256": "a7dbbd891cf7db15a10d5b04606e9db47b06c864e68a898b5e17ab3fbf4f12e9",
+        "source_changes": [
+          "additive stopped-M33 named state API",
+          "M-profile CPACR check in fp_exception_el",
+          "rebuild hflags and flush translated blocks after host state writes"
+        ]
+      },
+      "checks": [
+        {
+          "detail": "Named backend state confirms reset Secure execution; no security-state setter is exposed.",
+          "id": "prototype_reset_security",
+          "observed": {
+            "cpacr_nonsecure": "0x00000000",
+            "cpacr_secure": "0x00000000",
+            "secure": 1
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Host API writes are visible to independent compiler-built MRS instructions in both banks.",
+          "id": "prototype_guest_stack_limits",
+          "observed": {
+            "0": [
+              "0x20001000",
+              "0x20002000"
+            ],
+            "1": [
+              "0x20001100",
+              "0x20002100"
+            ]
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Accesses v7m.cpacr, not the unrelated legacy cp15 field; permission toggles affect real FP execution.",
+          "id": "prototype_actual_cpacr",
+          "observed": {
+            "disabled_error": 21,
+            "enabled_s2_bits": "0x40400000",
+            "permission_change_invalidates_translation": true
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Existing saved contexts preserve the named hidden state across two alternating M33 contexts.",
+          "id": "prototype_hidden_contexts",
+          "observed": {
+            "both_security_banks": true,
+            "context_order": [
+              0,
+              1,
+              0,
+              1,
+              1,
+              0
+            ],
+            "fields_per_context": 15
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Version/selector/bank/model/null and read-only security errors fail without changing output/state.",
+          "id": "prototype_api_rejections",
+          "observed": {
+            "bad_bank": 15,
+            "bad_field": 15,
+            "bad_version": 15,
+            "during_execution": 15,
+            "null_engine": 15,
+            "null_output": 15,
+            "security_write": 15,
+            "unbanked_hfsr": 15,
+            "uninitialized": 15,
+            "wrong_model": 15
+          },
+          "status": "pass"
+        }
+      ],
+      "elf_sha256": "7006cb23436fa9680ba23c45f6a5531a2e9fa37e5c4a51e439433e0cc0cd2b5e",
+      "fixture_sha256": "bf5420efd2a5702338d673a521db015b1336f86676b81691d20a42ad79baa31b",
+      "loaded_library": "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/native-build/libunicorn.so.2"
+    },
+    "cpu": {
+      "backend": {
+        "native_library": "/home/tony/Work/Experiments/PicoWorkbench/.venv/lib/python3.14/site-packages/unicorn/lib/libunicorn.so.2",
+        "native_sha256": "ddb196ec82b52e502c18e4a34478bf7b9f61c83c2ebaa95c74d8ded45a95da9c",
+        "python_version": "2.1.4"
+      },
+      "checks": [
+        {
+          "detail": "MOVW/MOVT, signed/unsigned divide, saturation and packed DSP.",
+          "id": "cpu.thumb2_divide_dsp",
+          "observed": {
+            "R0": 305419896,
+            "R1": 6,
+            "R2": 3,
+            "R3": 2,
+            "R4": 2,
+            "R5": 127,
+            "R6": 9,
+            "R7": 20
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Compiler-emitted signed quotient/remainder agrees with independent C result.",
+          "id": "cpu.compiler_arithmetic",
+          "observed": {
+            "R0": 4294967289
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Single-precision VMOV/VADD/VMUL and host-visible FP registers.",
+          "id": "cpu.fpu_arithmetic",
+          "observed": {
+            "R0": 1077936128,
+            "R1": 1073741824,
+            "S0": 1065353216,
+            "S1": 1073741824,
+            "S2": 1077936128,
+            "S3": 1073741824
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "MSR/MRS plus host access for masks, including BASEPRI_MAX semantics.",
+          "id": "cpu.mask_registers",
+          "observed": {
+            "BASEPRI": 64,
+            "FAULTMASK": 1,
+            "PRIMASK": 1,
+            "R1": 128,
+            "R3": 64,
+            "R5": 64,
+            "R7": 1,
+            "R9": 1
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Privileged CONTROL.SPSEL selects PSP without losing MSP.",
+          "id": "cpu.stack_selection",
+          "observed": {
+            "CONTROL": 2,
+            "R1": 2,
+            "R2": 536932352,
+            "R3": 536928256,
+            "R4": 536928256
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Alternate two contexts twice, checking FP/masks/stacks/control and guest-observed banked limits.",
+          "id": "cpu.two_context_isolation",
+          "observed": {
+            "alternations": [
+              {
+                "context": 0,
+                "guest_observed_banked": {
+                  "CONTROL_NS": 0,
+                  "MSPLIM": 536875008,
+                  "MSPLIM_NS": 536883200,
+                  "MSP_NS": 536920064,
+                  "PSPLIM": 536879104,
+                  "PSPLIM_NS": 536887296,
+                  "PSP_NS": 536915968
+                },
+                "public": {
+                  "BASEPRI": 64,
+                  "CONTROL": 0,
+                  "FAULTMASK": 1,
+                  "FPSCR": 16777216,
+                  "MSP": 536932352,
+                  "PRIMASK": 0,
+                  "PSP": 536928256,
+                  "R8": 305397760,
+                  "S0": 1065353216,
+                  "S1": 1065357312,
+                  "S10": 1065394176,
+                  "S11": 1065398272,
+                  "S12": 1065402368,
+                  "S13": 1065406464,
+                  "S14": 1065410560,
+                  "S15": 1065414656,
+                  "S16": 1065418752,
+                  "S17": 1065422848,
+                  "S18": 1065426944,
+                  "S19": 1065431040,
+                  "S2": 1065361408,
+                  "S20": 1065435136,
+                  "S21": 1065439232,
+                  "S22": 1065443328,
+                  "S23": 1065447424,
+                  "S24": 1065451520,
+                  "S25": 1065455616,
+                  "S26": 1065459712,
+                  "S27": 1065463808,
+                  "S28": 1065467904,
+                  "S29": 1065472000,
+                  "S3": 1065365504,
+                  "S30": 1065476096,
+                  "S31": 1065480192,
+                  "S4": 1065369600,
+                  "S5": 1065373696,
+                  "S6": 1065377792,
+                  "S7": 1065381888,
+                  "S8": 1065385984,
+                  "S9": 1065390080
+                }
+              },
+              {
+                "context": 1,
+                "guest_observed_banked": {
+                  "CONTROL_NS": 2,
+                  "MSPLIM": 536875264,
+                  "MSPLIM_NS": 536883456,
+                  "MSP_NS": 536920320,
+                  "PSPLIM": 536879360,
+                  "PSPLIM_NS": 536887552,
+                  "PSP_NS": 536916224
+                },
+                "public": {
+                  "BASEPRI": 128,
+                  "CONTROL": 2,
+                  "FAULTMASK": 0,
+                  "FPSCR": 33554432,
+                  "MSP": 536932608,
+                  "PRIMASK": 1,
+                  "PSP": 536928512,
+                  "R8": 305397761,
+                  "S0": 1073741824,
+                  "S1": 1073745920,
+                  "S10": 1073782784,
+                  "S11": 1073786880,
+                  "S12": 1073790976,
+                  "S13": 1073795072,
+                  "S14": 1073799168,
+                  "S15": 1073803264,
+                  "S16": 1073807360,
+                  "S17": 1073811456,
+                  "S18": 1073815552,
+                  "S19": 1073819648,
+                  "S2": 1073750016,
+                  "S20": 1073823744,
+                  "S21": 1073827840,
+                  "S22": 1073831936,
+                  "S23": 1073836032,
+                  "S24": 1073840128,
+                  "S25": 1073844224,
+                  "S26": 1073848320,
+                  "S27": 1073852416,
+                  "S28": 1073856512,
+                  "S29": 1073860608,
+                  "S3": 1073754112,
+                  "S30": 1073864704,
+                  "S31": 1073868800,
+                  "S4": 1073758208,
+                  "S5": 1073762304,
+                  "S6": 1073766400,
+                  "S7": 1073770496,
+                  "S8": 1073774592,
+                  "S9": 1073778688
+                }
+              },
+              {
+                "context": 0,
+                "guest_observed_banked": {
+                  "CONTROL_NS": 0,
+                  "MSPLIM": 536875008,
+                  "MSPLIM_NS": 536883200,
+                  "MSP_NS": 536920064,
+                  "PSPLIM": 536879104,
+                  "PSPLIM_NS": 536887296,
+                  "PSP_NS": 536915968
+                },
+                "public": {
+                  "BASEPRI": 64,
+                  "CONTROL": 0,
+                  "FAULTMASK": 1,
+                  "FPSCR": 16777216,
+                  "MSP": 536932352,
+                  "PRIMASK": 0,
+                  "PSP": 536928256,
+                  "R8": 305397760,
+                  "S0": 1065353216,
+                  "S1": 1065357312,
+                  "S10": 1065394176,
+                  "S11": 1065398272,
+                  "S12": 1065402368,
+                  "S13": 1065406464,
+                  "S14": 1065410560,
+                  "S15": 1065414656,
+                  "S16": 1065418752,
+                  "S17": 1065422848,
+                  "S18": 1065426944,
+                  "S19": 1065431040,
+                  "S2": 1065361408,
+                  "S20": 1065435136,
+                  "S21": 1065439232,
+                  "S22": 1065443328,
+                  "S23": 1065447424,
+                  "S24": 1065451520,
+                  "S25": 1065455616,
+                  "S26": 1065459712,
+                  "S27": 1065463808,
+                  "S28": 1065467904,
+                  "S29": 1065472000,
+                  "S3": 1065365504,
+                  "S30": 1065476096,
+                  "S31": 1065480192,
+                  "S4": 1065369600,
+                  "S5": 1065373696,
+                  "S6": 1065377792,
+                  "S7": 1065381888,
+                  "S8": 1065385984,
+                  "S9": 1065390080
+                }
+              },
+              {
+                "context": 1,
+                "guest_observed_banked": {
+                  "CONTROL_NS": 2,
+                  "MSPLIM": 536875264,
+                  "MSPLIM_NS": 536883456,
+                  "MSP_NS": 536920320,
+                  "PSPLIM": 536879360,
+                  "PSPLIM_NS": 536887552,
+                  "PSP_NS": 536916224
+                },
+                "public": {
+                  "BASEPRI": 128,
+                  "CONTROL": 2,
+                  "FAULTMASK": 0,
+                  "FPSCR": 33554432,
+                  "MSP": 536932608,
+                  "PRIMASK": 1,
+                  "PSP": 536928512,
+                  "R8": 305397761,
+                  "S0": 1073741824,
+                  "S1": 1073745920,
+                  "S10": 1073782784,
+                  "S11": 1073786880,
+                  "S12": 1073790976,
+                  "S13": 1073795072,
+                  "S14": 1073799168,
+                  "S15": 1073803264,
+                  "S16": 1073807360,
+                  "S17": 1073811456,
+                  "S18": 1073815552,
+                  "S19": 1073819648,
+                  "S2": 1073750016,
+                  "S20": 1073823744,
+                  "S21": 1073827840,
+                  "S22": 1073831936,
+                  "S23": 1073836032,
+                  "S24": 1073840128,
+                  "S25": 1073844224,
+                  "S26": 1073848320,
+                  "S27": 1073852416,
+                  "S28": 1073856512,
+                  "S29": 1073860608,
+                  "S3": 1073754112,
+                  "S30": 1073864704,
+                  "S31": 1073868800,
+                  "S4": 1073758208,
+                  "S5": 1073762304,
+                  "S6": 1073766400,
+                  "S7": 1073770496,
+                  "S8": 1073774592,
+                  "S9": 1073778688
+                }
+              }
+            ],
+            "banked_access": "diagnostic guest MRS/MSR only; not a production state API"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Named public register access is missing; guest MRS/MSR success is diagnostic only. A supported state bridge is required.",
+          "id": "cpu.extended_state_api",
+          "observed": {
+            "available": [
+              "MSP",
+              "PSP",
+              "CONTROL",
+              "BASEPRI",
+              "FAULTMASK",
+              "S0-S31",
+              "FPSCR"
+            ],
+            "missing_named_registers": [
+              "MSPLIM",
+              "PSPLIM",
+              "MSP_NS",
+              "PSP_NS",
+              "CONTROL_NS",
+              "MSPLIM_NS",
+              "PSPLIM_NS",
+              "CPACR",
+              "FPCCR"
+            ]
+          },
+          "status": "gap"
+        },
+        {
+          "detail": "FP executes while mapped CPACR is zero. Raw Unicorn has no SCB adapter here; this cannot establish CPACR gating or NOCP fault semantics.",
+          "id": "cpu.fp_disabled_access",
+          "observed": {
+            "control_after_fp": 12,
+            "mapped_cpacr": 0,
+            "s2": 1077936128
+          },
+          "status": "gap"
+        },
+        {
+          "detail": "CONTROL.FPCA is publicly observable; FPCCR/lazy and extended frame behavior require the separate exception adapter. Mapped FPCCR is ordinary memory.",
+          "id": "cpu.fp_context_control",
+          "observed": {
+            "control_fpca_readback": 4,
+            "fpccr_named_api": false
+          },
+          "status": "gap"
+        },
+        {
+          "detail": "Crossing guest-configured MSPLIM traps at the PUSH; this is a raw-backend detection test, not architectural fault delivery.",
+          "id": "cpu.stack_limit_detection",
+          "observed": {
+            "after_sp": 536903680,
+            "before_sp": 536903680,
+            "error": "Unhandled CPU exception (UC_ERR_EXCEPTION)",
+            "error_code": 21,
+            "expected_faulting_pc": 268435642,
+            "msplim": 536903672,
+            "pc": 268435642
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Architectural STKOF status, fault selection/escalation and handler delivery require the system adapter; a raw backend trap is insufficient.",
+          "id": "cpu.stack_limit_fault",
+          "status": "gap"
+        }
+      ]
+    },
+    "exceptions": {
+      "backend": {
+        "native_library": "/home/tony/Work/Experiments/PicoWorkbench/.venv/lib/python3.14/site-packages/unicorn/lib/libunicorn.so.2",
+        "native_sha256": "ddb196ec82b52e502c18e4a34478bf7b9f61c83c2ebaa95c74d8ded45a95da9c",
+        "python_version": "2.1.4"
+      },
+      "checks": [
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_bx16_msp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "bx16"
+            ],
+            "frame_bytes": 32,
+            "stack": "MSP",
+            "token": "0xfffffff9"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_bx16_psp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "bx16"
+            ],
+            "frame_bytes": 32,
+            "stack": "PSP",
+            "token": "0xfffffffd"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_pop16_msp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "pop16"
+            ],
+            "frame_bytes": 32,
+            "stack": "MSP",
+            "token": "0xfffffff9"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_pop16_psp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "pop16"
+            ],
+            "frame_bytes": 32,
+            "stack": "PSP",
+            "token": "0xfffffffd"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_pop32_msp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "pop32"
+            ],
+            "frame_bytes": 32,
+            "stack": "MSP",
+            "token": "0xfffffff9"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_pop32_psp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "pop32"
+            ],
+            "frame_bytes": 32,
+            "stack": "PSP",
+            "token": "0xfffffffd"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_ldr32_msp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "ldr32"
+            ],
+            "frame_bytes": 32,
+            "stack": "MSP",
+            "token": "0xfffffff9"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned same-Secure basic frame; compiled handler executes in Unicorn.",
+          "id": "synthetic_ldr32_psp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "ldr32"
+            ],
+            "frame_bytes": 32,
+            "stack": "PSP",
+            "token": "0xfffffffd"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness records/restores the xPSR stack-alignment padding bit.",
+          "id": "synthetic_alignment",
+          "observed": {
+            "alignment_padding": 4,
+            "form": [
+              "bx16"
+            ],
+            "frame_bytes": 32,
+            "stack": "PSP",
+            "token": "0xfffffffd"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness arbitrates preemption; public IPSR/MSP/PSP state survives nested compiled handlers.",
+          "id": "synthetic_nested",
+          "observed": {
+            "nested_handler_token": "0xfffffff1",
+            "return_forms": [
+              "pop32",
+              "pop16"
+            ]
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Public mask registers drive harness-owned configurable interrupt arbitration; no native NVIC claim.",
+          "id": "synthetic_masks",
+          "observed": {
+            "BASEPRI": "0x80 masks 0x80/0xa0, permits 0x40 in host arbiter",
+            "FAULTMASK": "blocks configurable IRQ in host arbiter",
+            "PRIMASK": "blocks configurable IRQ in host arbiter"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Harness-owned eager 104-byte extended frame restores S0-S15/FPSCR after compiled FP handler.",
+          "id": "synthetic_eager_fp",
+          "observed": {
+            "alignment_padding": 0,
+            "form": [
+              "bx16"
+            ],
+            "frame_bytes": 104,
+            "stack": "PSP",
+            "token": "0xffffffed"
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "These tests intercept exception returns before backend execution. Native NVIC, architectural fault delivery, lazy FP stacking, security transitions, tail chaining and late arrival are not established; Phase 2/7 must implement or reject them.",
+          "id": "native_exception_ownership",
+          "status": "gap"
+        },
+        {
+          "detail": "Unicorn 2.1.4 public register IDs expose MSP/PSP/CONTROL/masks/XPSR/FPU but no named MSPLIM/PSPLIM/security-bank/FPCCR/CPACR IDs. Guest instructions or mapped PPB bytes are diagnostic evidence, not a production host state-control API.",
+          "id": "hidden_system_state_api",
+          "status": "gap"
+        }
+      ]
+    },
+    "sdk": {
+      "backend": {
+        "native_library": "/home/tony/Work/Experiments/PicoWorkbench/.venv/lib/python3.14/site-packages/unicorn/lib/libunicorn.so.2",
+        "native_sha256": "ddb196ec82b52e502c18e4a34478bf7b9f61c83c2ebaa95c74d8ded45a95da9c",
+        "python_version": "2.1.4"
+      },
+      "checks": [
+        {
+          "detail": "SDK 2.2.0 audit files and full core source trees match archive pins; compiled inputs recorded.",
+          "id": "sdk.audit_pins",
+          "status": "pass"
+        },
+        {
+          "detail": "Pico 2 Arm Secure flash, no_flash and explicit MMIO/compiler-double ELFs compiled; no SDK ELF executed.",
+          "id": "sdk.build_profiles",
+          "status": "pass"
+        },
+        {
+          "detail": "All main fixtures use the selected M33 Armv8-M FP/DSP softfp CMSE compiler; tool and multilib hashes recorded.",
+          "id": "sdk.compiler_profile",
+          "status": "pass"
+        },
+        {
+          "detail": "Default GPIO CP0, independent CP4 runtime and RAM-entry CP7 remain visible in decoded ELF instructions.",
+          "id": "sdk.startup_inventory",
+          "observed": {
+            "startup_flash": [
+              0,
+              4
+            ],
+            "startup_mmio": [
+              4,
+              7
+            ],
+            "startup_ram": [
+              0,
+              4,
+              7
+            ]
+          },
+          "status": "pass"
+        },
+        {
+          "detail": "Instruction-boundary adapter routes exact custom fields and bounded GPIO/startup effects; unsupported DCP forms rejected.",
+          "id": "sdk.custom_dispatch",
+          "status": "pass"
+        },
+        {
+          "detail": "Stock Unicorn cannot supply complete RP2350 custom coprocessor semantics; native outcomes recorded independently.",
+          "id": "sdk.native_custom_instructions",
+          "status": "gap"
+        },
+        {
+          "detail": "ROM lookup/initialization and indirect call sites inventoried; SDK/ROM execution requires later SoC and ROM models.",
+          "id": "sdk.rom_execution",
+          "status": "gap"
+        }
+      ],
+      "dispatch_scope": "Instruction routing and bounded startup effects only; no DCP arithmetic/RCP security/ROM compatibility.",
+      "images": {
+        "startup_flash": {
+          "custom_counts": {
+            "cp0:mcrr": 4,
+            "cp4:cdp": 3,
+            "cp4:mcrr": 5,
+            "cp4:mrc": 1,
+            "cp4:mrc2": 1,
+            "cp4:mrrc": 2,
+            "cp4:mrrc2": 2
+          },
+          "elf_sha256": "c6ca9eb5dbce14210d0dd9aa2783fe654d5762713d391585bcd6bcd682c6ae05"
+        },
+        "startup_mmio": {
+          "custom_counts": {
+            "cp4:mrc": 1,
+            "cp7:mcrr": 2,
+            "cp7:mrc": 1
+          },
+          "elf_sha256": "e4cce88aefee5e8b042477efa3145a636aae3be1d5164a4ad760476621ffadbc"
+        },
+        "startup_ram": {
+          "custom_counts": {
+            "cp0:mcrr": 4,
+            "cp4:cdp": 3,
+            "cp4:mcrr": 5,
+            "cp4:mrc": 1,
+            "cp4:mrc2": 1,
+            "cp4:mrrc": 2,
+            "cp4:mrrc2": 2,
+            "cp7:mcrr": 2,
+            "cp7:mrc": 1
+          },
+          "elf_sha256": "a6e7faa522342832564fa761d94e6a7ac73f441a1890ca703b15f894f4653542"
+        }
+      },
+      "profiles": {
+        "startup_flash": {
+          "binary_type": "default",
+          "double": "SDK default",
+          "gpio": "coprocessor"
+        },
+        "startup_mmio": {
+          "PICO_USE_GPIO_COPROCESSOR": 0,
+          "binary_type": "no_flash",
+          "double": "compiler"
+        },
+        "startup_ram": {
+          "binary_type": "no_flash",
+          "double": "SDK default",
+          "gpio": "coprocessor"
+        }
+      },
+      "provenance": {
+        "audit_source_sha256": {
+          "CMakeLists.txt": "e852ac5752f0aebb025576534eb0e9c35bf554c6fedea6813e799478f3d71ac4",
+          "cmake/preload/platforms/rp2350-arm-s.cmake": "9aaa4182a704b945016b590491e38b1cba64649a445887bf2909bc656ef95dad",
+          "cmake/preload/toolchains/pico_arm_cortex_m33_gcc.cmake": "ac97a7c80a324d366f41bf02599776e321e1f050a095b374b6b5b8625bd26f19",
+          "docs/CMakeLists.txt": "195175d17c0a19b5be31a848b1e4640a00155a0f244b7f99213a45efbdc57dd3",
+          "pico_sdk_init.cmake": "bec5428ff3d720cca82497a71f0c327fa99b7296a2d268073f0ddc2f64241518",
+          "pico_sdk_version.cmake": "df7304a9ce75b3f2b339166a9a61ebaa3bfda480754940499ea1ef2c4c99717a",
+          "src/boards/include/boards/pico2.h": "6d32916eea833abcef7e7d10321853a5c23eb7366b893aba4d5354d6ddc6b76c",
+          "src/rp2350/hardware_regs/include/hardware/platform_defs.h": "c3f1953fb779e142eb15db8915c1a8ef46ae489d354fcaf8d023a42d8d4ab7b2",
+          "src/rp2350/hardware_regs/include/hardware/regs/addressmap.h": "b94bbb237a45c34fb38aeeb5fa57892ca69682ba391c232f2e733fbdad71947d",
+          "src/rp2_common/hardware_dcp/include/hardware/dcp_instr.inc.S": "5ace1dbf10e5c71f52f01e9698952c044e63c0bc8e3c0174a9534bb14ad87f9d",
+          "src/rp2_common/hardware_gpio/include/hardware/gpio_coproc.h": "3e5132fd0f526a28d3b51d8cdca89d2c7e2325e90e3feef03b6687fc7ad585d2",
+          "src/rp2_common/hardware_rcp/include/hardware/rcp.h": "b840e47c9c7cc27f1ab17d2c844173c7c0bb14ccdb1c8df781457afc40717dea",
+          "src/rp2_common/pico_bootrom/include/pico/bootrom.h": "89f245b1c2b61f9b88a72cf84750d5cd2b8d61454a1274a1bcac10967b3cb566",
+          "src/rp2_common/pico_crt0/crt0.S": "60e945d9c1abe0e31a304a4228de36093deb03b442f67fd3d31509c2ff8aec4d",
+          "src/rp2_common/pico_crt0/embedded_start_block.inc.S": "fe3f9b6bcb750caf5d4ba8fd48e5ec238c55b2572c41d646afbd0b07717e3e71",
+          "src/rp2_common/pico_runtime_init/runtime_init.c": "8f27e869e89fd761675ea9ab7acf253cd961e63c087243d1fdf21de87fcc6a0a",
+          "src/rp2_common/pico_runtime_init/runtime_init_clocks.c": "b7d77028b775d89660488ba0b872c82f28402daca910c1cfbd9bdc0eb55502d8",
+          "src/rp2_common/pico_runtime_init/runtime_init_stack_guard.c": "c48efafbeabf30b85c4e461d9f096389cd160a6d60e315586303436abcadbe43",
+          "tools/CMakeLists.txt": "e8526e60eac953db230fcfa90b36a6a097236db7db121a33223c4a21691795f9"
+        },
+        "compiled_source_sha256": {
+          "build/rp2350-phase0/work/sdk/build/pico-sdk/src/rp2350/boot_stage2/bs2_default_padded_checksummed.S": "b27cf5acf960b03f30a391d8a8fa80dfe7c0658a21e66bdb950d020789be515e",
+          "firmware/rp2350_probe/sdk/main.c": "c2a458560e586fe57616d3965e791333158d58d7938e869fb7177651c6c8d330",
+          "sdk/src/common/hardware_claim/claim.c": "38d040e39c557f143dea774ccf457f809371f6f74fbef1328506fcb1ecd369fc",
+          "sdk/src/common/pico_sync/critical_section.c": "7b43ed3f15fc949d83396349dc23d139dd23883d438df5e272ad16129aaa5310",
+          "sdk/src/common/pico_sync/lock_core.c": "b7f8fa910a928f4d4b20f566b48d056b3b9b2298d323fc6e4bfff97814780184",
+          "sdk/src/common/pico_sync/mutex.c": "7f00c2d95cce4b519a09f27f36583d80bd081462b2363380d5731a59fabc2b7d",
+          "sdk/src/common/pico_sync/sem.c": "f33fd17e2720fea2a8c90e5575be6374970971a550b126487cee77faebd0a537",
+          "sdk/src/common/pico_time/time.c": "c4e9b6250dcb44d81d7a6b6f4cef75453f15206124d962f156ba5162d11c18c7",
+          "sdk/src/common/pico_time/timeout_helper.c": "4c79e6e455f0d001081bd7a034f655a85f728676c5a0fac362cf1c0b0d72009f",
+          "sdk/src/common/pico_util/datetime.c": "1aaf8deceb88207b4d4b63efd135678bf3a15383a38f4cf50a0c7ac13303d801",
+          "sdk/src/common/pico_util/pheap.c": "1d156a619e668dd4bd3aca6974b0b28ad74257d73689fa66a59c5edfd261fea4",
+          "sdk/src/common/pico_util/queue.c": "d614ee0fc0ca4e6b703f560f526d0473aa05ef97f63a0362ad147b73d032e61c",
+          "sdk/src/rp2350/boot_stage2/compile_time_choice.S": "eeb7d069e7a1bc547928bbee031f498e66ebbccee40c43fd9b0199aa76a3896b",
+          "sdk/src/rp2350/pico_platform/platform.c": "b442fac00ab7000241752ed7d55510b4b8ee7b13f940b3a5fa888214251ca115",
+          "sdk/src/rp2_common/hardware_boot_lock/boot_lock.c": "d6679c281a78d7d66d96f862239c408247bc617448539efc060a30fa7d877549",
+          "sdk/src/rp2_common/hardware_clocks/clocks.c": "654a3f9160278db5bbb7bcf686979da17ab375bfdd8ce17e6f996fa51e3ea297",
+          "sdk/src/rp2_common/hardware_divider/divider.c": "bb8175b9a8a7764014218d40d88d49bfa6965a18a1a0a6fdf0730f86a686601f",
+          "sdk/src/rp2_common/hardware_gpio/gpio.c": "9612450d4e8abef925482c88c4f5196bbd1ccbad20ffa0ae69ca7902ea1f286b",
+          "sdk/src/rp2_common/hardware_irq/irq.c": "c2bdc9678c8835a71c59eb7c3f57daa955d4fabf34c87a96c2b9971767be87f2",
+          "sdk/src/rp2_common/hardware_irq/irq_handler_chain.S": "fb0869688eed034bfc626d3392123175748c10c72744c16f4efd7ac3e9c4106c",
+          "sdk/src/rp2_common/hardware_pll/pll.c": "963134df7319c1e920ba9a7277685e4f0b2deb4bcfdbf2d1e27325aff3f2d970",
+          "sdk/src/rp2_common/hardware_sync/sync.c": "ba8fbff2445130b2edf5d970efe05a33517d05d37f8b448c20f4f272fc609ace",
+          "sdk/src/rp2_common/hardware_sync_spin_lock/sync_spin_lock.c": "21167f0f545344c748723003ac6fb6af2e332ab523baff05bc54b73963a19a92",
+          "sdk/src/rp2_common/hardware_ticks/ticks.c": "1aaf116ed92ef8a6e7c55ecffc5f3832b24d4f0c9beb99b9f9c68e7357d66a29",
+          "sdk/src/rp2_common/hardware_timer/timer.c": "00cbdb9605f7494a52dbb695203b088b7915f1d10a1a03617f9bfcf80ecca533",
+          "sdk/src/rp2_common/hardware_uart/uart.c": "694e985e58e4a8f10680b09dbe2243d08433b35a69528982031d2dc721fdd81f",
+          "sdk/src/rp2_common/hardware_vreg/vreg.c": "e6185f6a3f18c4bf51918146c63418b7c9e28ec9dcf7fc87022d8d4d13510778",
+          "sdk/src/rp2_common/hardware_watchdog/watchdog.c": "e7052da8894a7f125b0f6a5abad3298c9a0d4fc4967b678099eedd160241c727",
+          "sdk/src/rp2_common/hardware_xosc/xosc.c": "b8046b9d8f3484d9fee75211c2f19612bca3a632a35791547c774bf9174cbda2",
+          "sdk/src/rp2_common/pico_atomic/atomic.c": "4837adcc8d5136a9310587d57d0504c8d45b066e5711fc2e960ec9e5ec49e617",
+          "sdk/src/rp2_common/pico_bit_ops/bit_ops_aeabi.S": "1325090869b7925d1565f908c19a576af21d0203b5c54c5a42bf10f13f2b3881",
+          "sdk/src/rp2_common/pico_bootrom/bootrom.c": "b0400a8046ed77282d1d2356202a699f96a8dcdbfd7cf5c366d2788c99f24b99",
+          "sdk/src/rp2_common/pico_bootrom/bootrom_lock.c": "49886cd706ed7821781950e280cb9cdf1075166c8fa3ee85d0e54d81d2cdff0f",
+          "sdk/src/rp2_common/pico_clib_interface/newlib_interface.c": "2cca3c266e205d3c4daf90288b4b0dcc3074c0cf9cfcfa116169f02f5f8ef520",
+          "sdk/src/rp2_common/pico_crt0/crt0.S": "60e945d9c1abe0e31a304a4228de36093deb03b442f67fd3d31509c2ff8aec4d",
+          "sdk/src/rp2_common/pico_cxx_options/new_delete.cpp": "ef86ba21afb486d98bf95e9d9c61c41ed1a21481530ef2afe4d8db008468be11",
+          "sdk/src/rp2_common/pico_divider/divider_compiler.c": "f9d738dfe151f2acd7840eef5715e83898d0dc8e4f4f38ea34713f7b7253b18f",
+          "sdk/src/rp2_common/pico_double/double_aeabi_dcp.S": "466a275a011a728871305190cd94f000159dd3941beb81512d838f57dae8d919",
+          "sdk/src/rp2_common/pico_double/double_conv_m33.S": "62d980e6d10deb26a43512c13bc8980fc0a0db99f100a1662eae7f65951c1e41",
+          "sdk/src/rp2_common/pico_double/double_fma_dcp.S": "ca9fa2c9893961433e007548c25fad6cdd54009fdf8e5de6a71be4b8a216fc27",
+          "sdk/src/rp2_common/pico_double/double_math.c": "55e6bce57f77ac69e64ff7eaa378e9896ecdff92ee2eaff9171122e50d5e7dd8",
+          "sdk/src/rp2_common/pico_double/double_sci_m33.S": "bc19da976c5f7d6f754596bdc45d8234b0a8d73a51e8048d47678fbf27b88981",
+          "sdk/src/rp2_common/pico_flash/flash.c": "19d2fe55737057421a3e864c7185f917c8ac82bead3ede9963f29e9589efacb6",
+          "sdk/src/rp2_common/pico_float/float_common_m33.S": "344e6aaa8593a458e61db5a9c7117fe2b79545bd4c357a1cd9a92be8d031bc81",
+          "sdk/src/rp2_common/pico_float/float_conv32_vfp.S": "51b1c44d0cb2584f9d01c82152edbc805b111a1183bc57a109f6a30964d72380",
+          "sdk/src/rp2_common/pico_float/float_math.c": "b1472d35db1b0cd869909d743524ef0ff927a9ebc59f495bf951800e779d3ca6",
+          "sdk/src/rp2_common/pico_float/float_sci_m33_vfp.S": "58f80f6b7791f78695fd4c1f5a53d52e8aa0ba0e421e9b68d483c45553fd538a",
+          "sdk/src/rp2_common/pico_malloc/malloc.c": "c9a75e242a8b24031388731599f287d222da2fe7fac12a9d2b8f4726c9c28edb",
+          "sdk/src/rp2_common/pico_platform_common/common.c": "4e52089f9ce1728ea338bed7bdd0b5286d33b932deaadbca7762ab60a5126c18",
+          "sdk/src/rp2_common/pico_platform_panic/panic.c": "3c4b61e2bc48c7bec372efa5509fb6a092c25aaad08efd8d2f97f3c6b3455778",
+          "sdk/src/rp2_common/pico_printf/printf.c": "744252e24dfdfe2c91e37dcc684b4f0a7ad332df8608981dd1555cf4d8396aef",
+          "sdk/src/rp2_common/pico_runtime/runtime.c": "df89c62c6bab7fdb367dd31fcf246ca5254d274cf37a7223eaf578c70a5c1009",
+          "sdk/src/rp2_common/pico_runtime_init/runtime_init.c": "8f27e869e89fd761675ea9ab7acf253cd961e63c087243d1fdf21de87fcc6a0a",
+          "sdk/src/rp2_common/pico_runtime_init/runtime_init_clocks.c": "b7d77028b775d89660488ba0b872c82f28402daca910c1cfbd9bdc0eb55502d8",
+          "sdk/src/rp2_common/pico_runtime_init/runtime_init_stack_guard.c": "c48efafbeabf30b85c4e461d9f096389cd160a6d60e315586303436abcadbe43",
+          "sdk/src/rp2_common/pico_standard_binary_info/standard_binary_info.c": "e4ba5a0b5c310ea3a0112d894c72b53de7f0be37cdfea08923d094dba5290e99",
+          "sdk/src/rp2_common/pico_stdio/stdio.c": "be68fbc3566b76612c0c63262366c2bd6e0d7e90b0a0fce9fe574d364b9fafea",
+          "sdk/src/rp2_common/pico_stdlib/stdlib.c": "3fc339480f784f6098e594c725c2ede7d96d7572ed882b11439bf740f82358da"
+        },
+        "compiler": {
+          "path": "/usr/bin/arm-none-eabi-gcc",
+          "sha256": "75b92f5a660264c95ed4763557b0643d1e388f7cd495e6581353854f41c8cf89",
+          "version": "arm-none-eabi-gcc (Arch Repository) 16.2.0"
+        },
+        "fixture_source_sha256": {
+          "CMakeLists.txt": "e24d4affd88582e519c2185e0d17910eacc5de4868830c61772fa201472776b1",
+          "dispatch.S": "3c7c4d4f3b076e3df17fb70cdba2153c9f13a81be7910a883c5dba5f9513cb9a",
+          "main.c": "c2a458560e586fe57616d3965e791333158d58d7938e869fb7177651c6c8d330"
+        },
+        "local_source_tree_sha256": "23f1f17a706a902911cd1a8192a3dec5c91f5967f112823eeadc21e01204d58c",
+        "multilib": {
+          "libc.a": {
+            "path": "/usr/arm-none-eabi/lib/thumb/v8-m.main+fp/softfp/libc.a",
+            "sha256": "71109f9217ee342798d4c1cebb8607596de2a599a866454a48ad00d39eee33c6"
+          },
+          "libgcc.a": {
+            "path": "/usr/lib/gcc/arm-none-eabi/16.2.0/thumb/v8-m.main+fp/softfp/libgcc.a",
+            "sha256": "2dee1e1f1567730ea36336f5a9cfb0f039442d7a914c32e0b6a8f1d9533b1717"
+          },
+          "libstdc++.a": {
+            "path": "/usr/arm-none-eabi/lib/thumb/v8-m.main+fp/softfp/libstdc++.a",
+            "sha256": "a76482a9993dfb4d1f71c1aece493796debf2c3a2701f3bbbd10d84e72763db8"
+          }
+        },
+        "path": "/tmp/rp2350-sdk-source/pico-sdk-2.2.0",
+        "tools": {
+          "as": {
+            "path": "/usr/bin/arm-none-eabi-as",
+            "sha256": "1407e58e04bf5cfefe17cdeff32c2d6ae6bf2a47bf9af2be8dc501a8cc1f993d",
+            "version": "GNU assembler (GNU Binutils) 2.47.20260726"
+          },
+          "ld": {
+            "path": "/usr/bin/arm-none-eabi-ld",
+            "sha256": "e341c9f7f64a09779ce33779119c34c323e1fc6765d08f8867ea779f6acc53f1",
+            "version": "GNU ld (GNU Binutils) 2.47.20260726"
+          },
+          "nm": {
+            "path": "/usr/bin/arm-none-eabi-nm",
+            "sha256": "d13a2ce64d45adebd484c62eb61e4e17c70406c6596e55d1e67fa4a5362860f2",
+            "version": "GNU nm (GNU Binutils) 2.47.20260726"
+          },
+          "objcopy": {
+            "path": "/usr/bin/arm-none-eabi-objcopy",
+            "sha256": "24a0515d21c11a0e53294dd60f4e71a357129ae67641b93d00c64ad7c2b63aff",
+            "version": "GNU objcopy (GNU Binutils) 2.47.20260726"
+          },
+          "objdump": {
+            "path": "/usr/bin/arm-none-eabi-objdump",
+            "sha256": "182491979a20c0059615c5df77ad146480295d28bb8f41a11d789adf3c0eb79b",
+            "version": "GNU objdump (GNU Binutils) 2.47.20260726"
+          }
+        },
+        "upstream_archive_sha256": "dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35",
+        "version": "2.2.0"
+      },
+      "startup_sources": {
+        "flash_debug_entry": "CRT0 loads BOOTROM_VTABLE_OFFSET; ordinary ELF debugger entry needs ROM/XIP initialization.",
+        "ram_entry": "NO_FLASH avoids flash re-entry but still initializes CP7, MSPLIM and calls runtime ROM reset services.",
+        "required_runtime_service": "ROM_FUNC_BOOTROM_STATE_RESET: global and per-core state reset",
+        "rom_references": [
+          {
+            "line": 18,
+            "source": "src/rp2_common/pico_runtime_init/runtime_init.c",
+            "text": "rom_bootrom_state_reset_fn state_reset = rom_func_lookup(ROM_FUNC_BOOTROM_STATE_RESET);"
+          },
+          {
+            "line": 19,
+            "source": "src/rp2_common/pico_runtime_init/runtime_init.c",
+            "text": "state_reset(BOOTROM_STATE_RESET_GLOBAL_STATE);"
+          },
+          {
+            "line": 34,
+            "source": "src/rp2_common/pico_runtime_init/runtime_init.c",
+            "text": "rom_bootrom_state_reset_fn state_reset = rom_func_lookup(ROM_FUNC_BOOTROM_STATE_RESET);"
+          },
+          {
+            "line": 35,
+            "source": "src/rp2_common/pico_runtime_init/runtime_init.c",
+            "text": "state_reset(BOOTROM_STATE_RESET_CURRENT_CORE);"
+          },
+          {
+            "line": 420,
+            "source": "src/rp2_common/pico_crt0/crt0.S",
+            "text": "ldr r0, =BOOTROM_VTABLE_OFFSET"
+          },
+          {
+            "line": 456,
+            "source": "src/rp2_common/pico_crt0/crt0.S",
+            "text": "ldr r0, =BOOTROM_VTABLE_OFFSET"
+          }
+        ]
+      }
+    }
+  },
+  "schema": 1,
+  "summary": {
+    "counts": {
+      "fail": 0,
+      "gap": 8,
+      "pass": 29
+    },
+    "decision": "unicorn_2_1_4_with_mclass_state_extension",
+    "next_step": "Phase 1 target plumbing; production M33 adapter required before Phase 2 execution",
+    "phase0_complete": true,
+    "rp2350_runtime_available": false,
+    "stock_backend_ready": false
+  },
+  "toolchain": {
+    "banner": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "path": "/usr/bin/arm-none-eabi-gcc",
+    "sha256": "75b92f5a660264c95ed4763557b0643d1e388f7cd495e6581353854f41c8cf89",
+    "target": "arm-none-eabi",
+    "version": "16.2.0"
+  },
+  "verification": {
+    "native_build": "System cmake used; venv lacks the optional Python cmake package used by make native.",
+    "native_contract": {
+      "command": "ctest --test-dir build/rp2350-phase0-rp2040-native --output-on-failure",
+      "failed": 0,
+      "passed": 1
+    },
+    "phase0_tests": {
+      "command": "PICO_SDK_PATH=/tmp/rp2350-sdk-source/pico-sdk-2.2.0 .venv/bin/python -m pytest -q tests/test_rp2350_probe_*.py",
+      "passed": 45,
+      "skipped": 0
+    },
+    "rp2040_prototype_regression": {
+      "library": "/home/tony/Work/Experiments/PicoWorkbench/build/rp2350-phase0/work/backend/native-build/libunicorn.so.2",
+      "passed": 63,
+      "scope": "engine, interrupts, multicore",
+      "skipped": 0
+    },
+    "rp2040_stock_regression": {
+      "passed": 87,
+      "scope": "engine, interrupts, multicore, build, project",
+      "skip_reason": "SDK editor build auto-discovery absent; explicit SDK compilation covered by Phase0 suite",
+      "skipped": 1
+    }
+  }
+}

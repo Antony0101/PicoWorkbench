@@ -9,7 +9,7 @@ pytest.importorskip('PySide6')
 from PySide6.QtCore import QByteArray, QPoint, QRect, QSettings, Qt
 from PySide6.QtGui import QContextMenuEvent, QTextCursor
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox
+from PySide6.QtWidgets import QApplication, QDialog, QFileDialog, QMessageBox, QWidget
 
 from rp2040_sim import demo
 from rp2040_sim.gui.app import Window
@@ -97,6 +97,21 @@ def test_all_panels_keep_identity_and_return_in_original_order(app, windows):
     assert view.editor.document() is document and view.editor.toPlainText() == source
     assert view.worker is worker and view.assistance is assistance
     assert view.state == state and view.document_dirty == dirty
+
+
+def test_panel_owner_attribute_does_not_shadow_qt_window_lookup(app, windows):
+    view = windows()
+    panel = view.files_panel
+    assert panel.window is view
+    assert view.panels.owns_widget(panel)
+    view.panels.detach('files')
+    assert QWidget.window(panel) is view.panels.panels['files'].host
+    assert view.panels.owns_widget(panel)
+    foreign = QWidget()
+    assert not view.panels.owns_widget(foreign)
+    foreign.close()
+    view.panels.dock('files')
+    assert QWidget.window(panel) is view and view.panels.owns_widget(panel)
 
 
 def test_close_reveals_home_and_reset_preserves_source_and_captures(app, windows):

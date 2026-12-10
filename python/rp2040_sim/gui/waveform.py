@@ -8,6 +8,7 @@ from PySide6.QtWidgets import (QWidget, QMenu, QVBoxLayout, QHBoxLayout, QLabel,
                               QLineEdit, QPushButton, QCheckBox, QScrollArea)
 from .canvas import COLORS
 from .menus import popup_menu
+from .help import help_button, set_help
 from ..engine import Drive
 
 
@@ -255,18 +256,39 @@ class Waveform(QWidget):
         self.channels=QLineEdit('25,14,0')
         self.channels.setMaximumWidth(130)
         self.channels.setAccessibleName('GPIO channels, comma separated numbers 0 through 29')
+        set_help(self.channels, 'GPIO channels',
+            'Enter logical RP2040 GPIO numbers from 0 to 29, separated by commas, then press Set or Enter. '
+            'For example, 25,14 displays GPIO25 and GPIO14. These are chip GPIO numbers, not physical Pico header pin numbers.\n\n'
+            'Changing the displayed channels does not change circuit wiring or firmware execution. The first channel is used for frequency and duty-cycle measurements.')
         self.channels.returnPressed.connect(self.select_channels)
         row.addWidget(self.channels)
         for title,callback in [('Set',self.select_channels),('−',lambda:self.plot.zoom(2)),('+',lambda:self.plot.zoom(.5)),
                                ('◀',lambda:self.plot.pan(-1)),('▶',lambda:self.plot.pan(1)),('Fit',self.plot.fit_data)]:
             button=QPushButton(title)
+            set_help(button, {'Set':'Show GPIO channels', '−':'Zoom out', '+':'Zoom in',
+                              '◀':'Earlier time', '▶':'Later time', 'Fit':'Fit captured trace'}[title],
+                {'Set':'Apply the GPIO numbers entered in the channel field. This changes the display only.',
+                 '−':'Show a wider interval of simulated time. Capturing continues while you zoom.',
+                 '+':'Show a shorter interval of simulated time so that nearby transitions are easier to inspect.',
+                 '◀':'Move the visible interval earlier by half its width and turn off Follow latest.',
+                 '▶':'Move the visible interval later by half its width and turn off Follow latest.',
+                 'Fit':'Show the captured time range. This turns off Follow latest without clearing captured events.'}[title])
             button.clicked.connect(callback)
             row.addWidget(button)
         self.follow=QCheckBox('Follow latest')
         self.follow.setChecked(True)
         self.follow.toggled.connect(self.set_follow)
+        set_help(self.follow, 'Follow latest GPIO activity',
+            'Keep the right edge of the plot near the newest simulated time. Turn this off to inspect older activity while execution continues. '
+            'Panning and Fit also turn following off. This affects only the view, not firmware execution or event capture.')
         row.addWidget(self.follow)
         row.addStretch()
+        row.addWidget(help_button(self, 'Logic analyzer',
+            'The logic analyzer displays digital GPIO changes against simulated time. HIGH is 1, LOW is 0, FLOATING is Z, and conflicting drivers are marked !.\n\n'
+            'Choose GPIO channels and press Set. Use +/− or the mouse wheel to zoom, arrow buttons or a middle-button drag to pan, and Fit to see the captured range. '
+            'A normal click places cursor A; Shift+click places cursor B.\n\n'
+            'This is a digital signal view. UART and I²C/SPI transfers do not produce detailed bus waveforms here. The capture retains up to 10,000 GPIO events; '
+            'truncation or dropped events can make signal measurements unavailable. Right-click the plot to clear the trace without resetting the chip.'))
         layout.addLayout(row)
         row=QHBoxLayout()
         self.cursor_a=QLineEdit()
@@ -274,11 +296,20 @@ class Waveform(QWidget):
         for name,editor in [('A',self.cursor_a),('B',self.cursor_b)]:
             editor.setPlaceholderText('e.g. 250 ms')
             editor.setAccessibleName('Cursor '+name+' virtual time')
+            set_help(editor, 'Cursor '+name+' time',
+                'Enter an absolute simulated timestamp, such as 250 ms, 1 us, or 1000 ns. A value without a unit is interpreted as nanoseconds. '
+                'Times must be nonnegative and representable as whole nanoseconds.\n\n'
+                'Set both cursors, then press Measure first channel or Enter. You can also place A by clicking the plot and B with Shift+click. '
+                'Moving a cursor does not advance or rewind execution.')
             editor.setMaximumWidth(160)
             row.addWidget(QLabel('Cursor '+name))
             row.addWidget(editor)
             editor.returnPressed.connect(self.set_cursors)
         measure=QPushButton('Measure first channel')
+        set_help(measure, 'Measure between cursors',
+            'Apply cursor A and B and show their time difference, Δt. Frequency and duty cycle are calculated for the first GPIO listed in the channel field.\n\n'
+            'Frequency and duty cycle require at least two LOW-to-HIGH transitions between the cursors, known digital states, and a complete captured interval. '
+            'Floating or conflicting signals, trace truncation, and timestamps outside the capture prevent those measurements.')
         measure.clicked.connect(self.set_cursors)
         row.addWidget(measure)
         self.summary=QLabel('Set two cursors to measure')
@@ -292,6 +323,11 @@ class Waveform(QWidget):
         scroll.setWidget(self.plot)
         layout.addWidget(scroll,1)
         self.plot.changed.connect(self.refresh)
+        set_help(self.plot, 'Read the GPIO trace',
+            'Click to place cursor A, Shift+click to place cursor B, use the wheel to zoom, or drag with the middle mouse button to pan. '
+            'The controls above provide keyboard alternatives. All timestamps are simulated time.\n\n'
+            'Right-click for zoom, Fit captured data, and Clear trace. Clearing removes observation history and cursors, while retaining the current signal state; '
+            'it does not reset or restart the running firmware.')
 
     @property
     def history(self): return self.plot.history

@@ -13,6 +13,7 @@ set_target_properties(unicorn PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${UNICORN_ROOT}/include")
 add_library(rp2040_sim SHARED
     engine/src/sim.c
+    engine/src/target.c
     engine/src/cpu.c
     engine/src/bus.c
     engine/src/scheduler.c

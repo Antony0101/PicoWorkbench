@@ -31,6 +31,8 @@ from .document import CircuitHistory, fingerprint
 from .workspace import Workspace
 from .workflow import Workflow
 from .sdk import SdkWorkflow
+from .help import add_help, help_button, help_label, install_context_help, set_help
+from .help_content import COMPONENTS, CONTROLS, WORKSPACES
 
 STYLE = """
 QMainWindow, QWidget { background: #111d26; color: #d6e4ec; font-size: 12px; }
@@ -87,13 +89,15 @@ class BuildTask(QObject):
     failed = Signal(str)
     finished = Signal()
 
-    def __init__(self, text, source, output, linker, startup="direct", options=None):
+    def __init__(self, text, source, output, linker, startup="direct", options=None, target=None):
         super().__init__()
         self.text, self.source, self.output, self.linker = text, source, output, linker
         self.job = None
         self.startup = startup
         self.canceled = False
         self.options = options or {}
+        from ..targets import resolve_target
+        self.target = resolve_target(target)
 
     def cancel(self):
         self.canceled = True
@@ -108,7 +112,11 @@ class BuildTask(QObject):
             self.source.parent.mkdir(parents=True, exist_ok=True)
             self.source.write_text(self.text)
             builder = SdkFirmwareBuild if self.startup in ("sdk", "rom") else FirmwareBuild
-            self.job = builder(self.source, self.output, self.linker, options=self.options)
+            extra = {}
+            if self.startup in ('sdk', 'rom'):
+                from ..images import B2_SHA256
+                extra = {'startup': self.startup, 'rom_sha256': B2_SHA256 if self.startup == 'rom' else ''}
+            self.job = builder(self.source, self.output, self.linker, options=self.options, target=self.target, **extra)
             if self.canceled:
                 self.job.cancel()
                 return
@@ -168,7 +176,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         if self.project.folder_project and self.source_path:
             initial = self.source_path.read_text()
         if initial is None:
-            initial = self.source_path.read_text() if self.source_path and self.source_path.is_file() else '' if self.project.sdk_project else demo.source(self.project.builtin)
+            initial = self.source_path.read_text() if self.source_path and self.source_path.is_file() else '' if self.project.sdk_project else self.project.source_text if self.project.source_text is not None else demo.source(self.project.builtin) if self.project.builtin else ''
         self.editor.setPlainText(initial)
         self.source_saved = self.source_path.read_text() if self.source_path and self.source_path.is_file() else self.editor.toPlainText()
         self.saved_document = fingerprint(self.project, self.editor.toPlainText())
@@ -218,6 +226,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         header_layout.addStretch(1)
         self.setMenuWidget(self.header)
         file_menu = self.main_menu.addMenu("File")
+        file_menu.addAction(self.action('New project with board…', self.new_board_project, 'Ctrl+Shift+N'))
+        file_menu.addAction(self.action('Project board…', self.change_board))
         file_menu.addAction(self.action('Open Pico SDK project…', self.open_sdk_project))
         file_menu.addAction(self.action('Save source', lambda: self.save_sdk_source() if self.project.sdk_project else self.save_source()))
         file_menu.addAction(self.action('Official Pico SDK examples…', self.official_sdk_examples))
@@ -289,10 +299,20 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.reset_action = self.action("Reset", lambda: self.send("reset"), "Ctrl+R")
         for action in [self.run_action, self.pause_action, self.step_action, self.reset_action]:
             toolbar.addAction(action)
+            set_help(action, *CONTROLS['execution'])
+        toolbar.addWidget(help_button(self, *CONTROLS['execution']))
         self.build_action = self.action("Build + Load", self.build_source, "F7")
         self.cancel_action = self.action("Cancel build", self.cancel_build)
         self.cancel_action.setEnabled(False)
         self.apply_action = self.action('Apply circuit + Reset', self.apply_circuit)
+        set_help(self.build_action, *CONTROLS['build'])
+        set_help(self.cancel_action, 'Cancel build',
+                 'Stop the active C/SDK configure or build job and its child processes. The previously loaded program remains available.\n\n'
+                 'This cancels compilation, not a running MicroPython script. Use Interrupt Python in Runner → Serial for a script, or F6 to pause the chip.')
+        set_help(self.apply_action, 'Apply circuit + Reset',
+                 'Activate pending wiring or device-setting changes and restart CPU/RAM execution. Breakpoints are cleared. '
+                 'Moving or relabeling components does not require a circuit reset.\n\n'
+                 'Pause first. ROM-mode application retains runtime flash files; other modified-flash cases can ask for export or discard. Ctrl+S saves the design separately.')
         run_menu.addActions([self.run_action, self.pause_action, self.step_action, self.reset_action])
         run_menu.addSeparator()
         run_menu.addActions([self.build_action, self.cancel_action, self.apply_action])
@@ -317,6 +337,12 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             index = self.workspace_tabs.addTab(name)
             self.workspace_tabs.setTabToolTip(index, description)
         header_layout.addWidget(self.workspace_tabs)
+        self.view_help_button = help_button(self, *WORKSPACES['Circuit'])
+        header_layout.addWidget(self.view_help_button)
+        set_help(self.workspace_tabs, 'Workspace views',
+                 'Circuit designs the circuit, Code edits source, Runner executes and inspects firmware, and Info shows project details and logs. '
+                 'Use Ctrl+Alt+1–4 to switch.\n\nSwitching views preserves the source buffer and the current chip state. '
+                 'The nearby ? button explains the selected view.')
         self.startup_label = QLabel()
 
         execution = QToolBar("Execution controls", self)
@@ -333,6 +359,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.startup_combo.setCurrentIndex(self.startup_combo.findData(self.project.build_mode))
         self.startup_combo.currentIndexChanged.connect(self.change_build_mode)
         self.code_toolbar.addWidget(self.startup_combo)
+        self.code_toolbar.addWidget(help_button(self, *CONTROLS['startup']))
+        set_help(self.startup_combo, *CONTROLS['startup'])
         self.code_toolbar.addSeparator()
         self.code_toolbar.addAction(self.action('Build output', lambda: self.panels.reveal('build')))
         execution.addWidget(QLabel("  Playback speed "))
@@ -344,31 +372,38 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.speed_combo.currentIndexChanged.connect(
             lambda _: self.send("speed", value=self.speed_combo.currentData()))
         execution.addWidget(self.speed_combo)
+        execution.addWidget(help_button(self, *CONTROLS['playback']))
+        set_help(self.speed_combo, *CONTROLS['playback'])
         advanced = QWidget()
         advanced_row = QHBoxLayout(advanced)
         advanced_row.setContentsMargins(0, 0, 0, 0)
         advanced_row.addWidget(QLabel("Functional CPU clock "))
         self.clock_spin = QSpinBox()
-        self.clock_spin.setRange(1_000, 133_000_000)
+        self.clock_spin.setRange(1_000, self.project.target.max_clock_hz)
         self.clock_spin.setSingleStep(1_000)
         self.clock_spin.setGroupSeparatorShown(True)
         self.clock_spin.setSuffix(" Hz")
         self.clock_spin.setValue(self.project.clock_hz)
         self.clock_spin.setToolTip("Functional instruction clock. Applying reloads firmware and resets chip state and breakpoints.")
         advanced_row.addWidget(self.clock_spin)
+        set_help(self.clock_spin, *CONTROLS['clock'])
         self.clock_button = QPushButton("Apply + Reset")
         self.clock_button.clicked.connect(lambda: self.send("clock", hz=self.clock_spin.value()))
         advanced_row.addWidget(self.clock_button)
+        set_help(self.clock_button, *CONTROLS['clock'])
         self.instruction_spin = QSpinBox()
         self.instruction_spin.setRange(1, 1_000_000)
         self.instruction_spin.setGroupSeparatorShown(True)
         self.instruction_spin.setValue(1_000)
         self.instruction_spin.setSuffix(" instructions")
         advanced_row.addWidget(self.instruction_spin)
+        set_help(self.instruction_spin, *CONTROLS['instructions'])
         self.run_n_button = QPushButton("Run N")
         self.run_n_button.setToolTip("Run at the selected playback speed, then pause after N instructions or at a breakpoint.")
         self.run_n_button.clicked.connect(lambda: self.send("run_instructions", count=self.instruction_spin.value()))
         advanced_row.addWidget(self.run_n_button)
+        set_help(self.run_n_button, *CONTROLS['instructions'])
+        add_help(advanced_row, 'Advanced execution controls', CONTROLS['clock'][1] + '\n\n' + CONTROLS['instructions'][1], parent=self)
         self.advanced_widget_action = execution.addWidget(advanced)
         self.advanced_action.toggled.connect(self.advanced_widget_action.setVisible)
         self.advanced_widget_action.setVisible(False)
@@ -401,20 +436,31 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.part_kind.setMaximumWidth(180)
         self.part_kind.setAccessibleName('Component type to add')
         controls.addWidget(self.part_kind)
+        self.component_help_button = add_help(controls, *COMPONENTS['led'], parent=self)
+        set_help(self.part_kind, 'Component type',
+                 'Choose a virtual component, then press + Add to place it in the circuit. Selecting a type alone does not change the circuit.\n\n'
+                 'Click the nearby ? for that component’s purpose, ports and example wiring. Edit the circuit while paused, then Apply circuit + Reset to activate new connections.')
+        self.part_kind.currentIndexChanged.connect(self.update_component_help)
         self.add_part_button = QPushButton("+ Add")
         self.add_part_button.clicked.connect(self.add_part)
         controls.addWidget(self.add_part_button)
+        set_help(self.add_part_button, 'Add a component',
+                 'Place one component of the selected type on the circuit canvas. Pause before adding it. '
+                 'Choose its ports and connections in Component details, then apply the circuit to activate the new design.')
         fit = QPushButton("Fit canvas")
         fit.clicked.connect(self.view.fit_canvas)
         controls.addWidget(fit)
+        set_help(fit, 'Fit canvas', 'Zoom and pan the circuit so the board and components fit in the visible area. This changes only the view, not connections, component positions or execution.')
         for title, factor in [('−', 1 / 1.15), ('+', 1.15)]:
             zoom = QPushButton(title)
             zoom.setAccessibleName('Zoom out' if factor < 1 else 'Zoom in')
             zoom.clicked.connect(lambda checked=False, factor=factor: self.view.scale(factor, factor))
             controls.addWidget(zoom)
+            set_help(zoom, 'Circuit zoom', 'Make the circuit drawing larger or smaller without changing the design or chip state. Ctrl+mouse wheel also zooms. Use Fit canvas to show the whole design again.')
         grid = QCheckBox('Snap')
         grid.toggled.connect(lambda value: setattr(self.scene, 'grid', value))
         controls.addWidget(grid)
+        set_help(grid, 'Snap components to grid', 'Round dragged component positions to a 16-unit grid for a neater drawing. This affects placement, not electrical connectivity or firmware pin numbers. Connections follow the component ports.')
         controls.addStretch()
         apply_button = QToolButton()
         apply_button.setDefaultAction(self.apply_action)
@@ -428,6 +474,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.inspector = inspector = QTabWidget()
         inspector.setMinimumWidth(260)
         cpu = QWidget()
+        set_help(cpu, *CONTROLS['cpu'])
         cpu_layout = QVBoxLayout(cpu)
         self.location_label = QLabel("PC · direct-load entry")
         self.location_label.setWordWrap(True)
@@ -441,12 +488,18 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             self.registers.setItem(i, 0, QTableWidgetItem(name))
             self.registers.setItem(i, 1, QTableWidgetItem("0x00000000"))
         cpu_layout.addWidget(self.registers)
+        set_help(self.registers, *CONTROLS['cpu'])
         self.break_address = QLineEdit("0x10000008")
         self.break_address.setPlaceholderText("Breakpoint address or ELF function")
-        cpu_layout.addWidget(self.break_address)
+        breakpoint_row = QHBoxLayout()
+        breakpoint_row.addWidget(self.break_address, 1)
+        add_help(breakpoint_row, *CONTROLS['breakpoint'], parent=self)
+        cpu_layout.addLayout(breakpoint_row)
+        set_help(self.break_address, *CONTROLS['breakpoint'])
         bp = QPushButton("Toggle breakpoint")
         bp.clicked.connect(self.toggle_breakpoint)
         cpu_layout.addWidget(bp)
+        set_help(bp, *CONTROLS['breakpoint'])
         self.break_list = QLabel("No breakpoints")
         self.break_list.setWordWrap(True)
         cpu_layout.addWidget(self.break_list)
@@ -455,27 +508,36 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.breakpoint_items.setAccessibleName('Breakpoints; activate an entry to remove it')
         self.breakpoint_items.itemActivated.connect(lambda item: self.toggle_address(int(item.data(Qt.ItemDataRole.UserRole))))
         cpu_layout.addWidget(self.breakpoint_items)
+        set_help(self.breakpoint_items, 'Active breakpoints', 'These addresses pause execution when reached. Activate a list entry to remove it. The breakpoint address/function field toggles a breakpoint at another address. Pause with F6 to inspect a stopped chip.')
         inspector.addTab(cpu, "CPU0")
         memory = QWidget()
+        set_help(memory, *CONTROLS['memory'])
         memory_layout = QVBoxLayout(memory)
+        memory_layout.addWidget(help_label('Start address', CONTROLS['memory'][1], self))
         self.memory_address = QLineEdit("0x20000000")
         memory_layout.addWidget(self.memory_address)
+        set_help(self.memory_address, *CONTROLS['memory'])
         read = QPushButton("Inspect 128 bytes")
+        self.memory_read_button = read
         read.clicked.connect(self.read_memory)
         memory_layout.addWidget(read)
+        set_help(read, *CONTROLS['memory'])
         self.memory_text = QPlainTextEdit()
         self.memory_text.setReadOnly(True)
         self.memory_text.setFont(QFont("monospace", 10))
         memory_layout.addWidget(self.memory_text)
+        set_help(self.memory_text, *CONTROLS['memory'])
         inspector.addTab(memory, "Memory")
         inputs = QWidget()
+        set_help(inputs, 'I/O inputs and PWM', CONTROLS['adc'][1] + '\n\n' + CONTROLS['pwm'][1])
         inputs_layout = QVBoxLayout(inputs)
-        inputs_layout.addWidget(QLabel("ADC input · 12-bit sample (0–4095)"))
+        inputs_layout.addWidget(help_label('ADC input · 12-bit sample', CONTROLS['adc'][1], self))
         self.adc_sliders = []
         for channel in range(4):
             label = QLabel(f"ADC{channel} / GP{26 + channel}: 0")
             slider = QSlider(Qt.Orientation.Horizontal)
             slider.setRange(0, 4095)
+            set_help(slider, *CONTROLS['adc'])
 
             def change(value, channel=channel, label=label):
                 label.setText(f"ADC{channel} / GP{26 + channel}: {value}")
@@ -485,7 +547,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             inputs_layout.addWidget(label)
             inputs_layout.addWidget(slider)
             self.adc_sliders.append((slider, label, channel))
-        inputs_layout.addWidget(QLabel("PWM · configured frequency and duty"))
+        inputs_layout.addWidget(help_label('PWM frequency and duty', CONTROLS['pwm'][1], self))
         self.pwm_table = QTableWidget(8, 4)
         self.pwm_table.setHorizontalHeaderLabels(["Slice", "Hz", "A %", "B %"])
         self.pwm_table.horizontalHeader().setSectionResizeMode(QHeaderView.ResizeMode.Stretch)
@@ -495,6 +557,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             for col in range(4):
                 self.pwm_table.setItem(row, col, QTableWidgetItem(str(row) if col == 0 else "0"))
         inputs_layout.addWidget(self.pwm_table)
+        set_help(self.pwm_table, *CONTROLS['pwm'])
         inspector.addTab(inputs, "I/O")
         self.pio_inspector = PioInspector()
         inspector.addTab(self.pio_inspector, "PIO")
@@ -553,6 +616,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         live_header.addWidget(live_fit)
         live_layout.addLayout(live_header)
         live_layout.addWidget(self.runner_view, 1)
+        set_help(self.view, *WORKSPACES['Circuit'])
+        set_help(self.runner_view, *WORKSPACES['Runner'])
+        set_help(live_fit, 'Fit live circuit', 'Show the complete live circuit in the available view. This changes zoom and pan only; it does not reset execution or modify wiring.')
         self.top_splitter = top = QSplitter(Qt.Orientation.Horizontal)
         top.addWidget(live)
         self.inspector_panel = QWidget()
@@ -588,18 +654,26 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.serial.setMaximumBlockCount(5000)
         self.serial.setFont(QFont("monospace", 11))
         serial_layout.addWidget(self.serial)
+        set_help(serial, *CONTROLS['serial'])
+        set_help(self.serial, *CONTROLS['serial'])
         send_row = QHBoxLayout()
         self.serial_input = QLineEdit()
         self.serial_input.setPlaceholderText("UART0 input (Enter appends newline)")
         self.serial_input.returnPressed.connect(self.send_serial)
         send_row.addWidget(self.serial_input)
+        set_help(self.serial_input, *CONTROLS['serial'])
+        add_help(send_row, *CONTROLS['serial'], parent=self)
         send_button = QPushButton("Send")
+        self.serial_send_button = send_button
         send_button.clicked.connect(self.send_serial)
         send_row.addWidget(send_button)
+        set_help(send_button, *CONTROLS['serial'])
         serial_layout.addLayout(send_row)
         self.interrupt_button = QPushButton('Interrupt Python · Ctrl+C')
         self.interrupt_action = self.action('Interrupt Python', lambda: self.send('interrupt_python'))
         self.interrupt_action.setEnabled(False)
+        set_help(self.interrupt_action, *CONTROLS['serial'])
+        set_help(self.interrupt_button, *CONTROLS['serial'])
         self.interrupt_button.setEnabled(False)
         self.interrupt_button.clicked.connect(self.interrupt_action.trigger)
         serial_layout.addWidget(self.interrupt_button)
@@ -716,6 +790,10 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.project_label = ElidedLabel(self.project.name)
         self.project_label.setMaximumWidth(240)
         self.statusBar().addPermanentWidget(self.project_label)
+        self.context_help_action = install_context_help(self, *WORKSPACES['Circuit'])
+        self.session_actions.append(self.context_help_action)
+        help_menu.insertAction(help_menu.actions()[0], self.context_help_action)
+        self.setup_action_help()
         QTimer.singleShot(100, self.view.fit_canvas)
 
     def output_context_menu(self, editor, position):
@@ -792,7 +870,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.loaded_name = packet.get('loaded_name', '')
         self.flash_dirty = packet.get('flash_dirty', False)
         mode = {"sdk": "SDK ELF", "rom": "B2 ROM + boot2", "direct": "direct load"}[packet.get('startup', self.project.startup)]
-        self.startup_label.setText(f"RP2040 · {mode}")
+        profile = packet.get('target', self.project.target)
+        self.startup_label.setText(f"{profile.chip.upper()} · {mode}" if state.available else
+                                   f'{profile.chip.upper()} · project editing · execution unavailable')
         self.startup_label.setToolTip('Two cores · approximate functional timing')
         self.playback_speed = packet["speed"]
         previous_python = getattr(self, 'python_status', '')
@@ -833,10 +913,15 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         previous_values = getattr(self, 'register_values', ())
         values = state.registers + (state.xpsr,)
         for i, value in enumerate(values):
-            self.registers.item(i, 1).setText(f"0x{value:08x}")
+            self.registers.item(i, 1).setText(f"0x{value:08x}" if state.available else 'Unavailable')
             self.registers.item(i, 1).setForeground(QColor('#efc57e' if previous_values and previous_values[i] != value else '#d6e4ec'))
         self.register_values = values
-        for i, (csr, div, cc, top) in enumerate(packet.get("pwm", [])):
+        pwm = packet.get('pwm', [])
+        self.pwm_table.setRowCount(len(pwm))
+        for i, (csr, div, cc, top) in enumerate(pwm):
+            if self.pwm_table.item(i, 0) is None:
+                for column in range(4):
+                    self.pwm_table.setItem(i, column, QTableWidgetItem(str(i) if column == 0 else ''))
             frequency = state.clock_hz * 16 / div / (top + 1) if csr & 1 else 0
             a, b = min(1, (cc & 65535) / (top + 1)), min(1, (cc >> 16) / (top + 1))
             if csr & 4:
@@ -844,7 +929,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             if csr & 8:
                 b = 1 - b
             for column, text in enumerate((f"{frequency:.1f}", f"{100 * a:.1f}", f"{100 * b:.1f}"), 1):
-                self.pwm_table.item(i, column).setText(text)
+                self.pwm_table.item(i, column).setText(text if state.available else 'Unavailable')
         location = self.symbols.location(state.registers[15]) if self.symbols else None
         mapped = location and self.source_matches(location.file)
         self.location_label.setText(f"{location.file}:{location.line}" if mapped else f"PC 0x{state.registers[15]:08x} · source unavailable")
@@ -867,7 +952,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                              if packet["remaining_instructions"] is not None else "") +
                             (f"   ·   GPIO contention 0x{state.gpio_conflict:08x}" if state.gpio_conflict else ""))
         self.status.setText(f'{status.title()} · {state.time_ns / 1e6:,.2f} ms · '
-                            f'{state.instructions:,} instructions · {self.playback_speed:g}× playback')
+                            f'{state.instructions:,} instructions · {self.playback_speed:g}× playback' if state.available else
+                            f'{profile.display_name} · circuit/source editing · execution requires Phase 2')
         self.inspect_port(self.endpoint_choice.currentText())
         self.update_actions()
 
@@ -888,6 +974,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
 
     def _read_symbols(self, path):
         self.symbols = None
+        if not self.project.target.execution_supported:
+            return
         if self.project.sdk_project and not path:
             return
         if self.project.builtin != 'micropython':

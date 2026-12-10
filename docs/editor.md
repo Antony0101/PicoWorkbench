@@ -10,6 +10,10 @@ above the editor to open them. A C build keeps the Code view available while it
 runs. **Runner** contains UART, the logic analyzer, plotter and chip inspectors.
 **Ctrl+J** opens Runner output or toggles it while already in Runner.
 
+Use the **?** beside Problems or in Find/Replace for explanations of diagnostics,
+search options and regular expressions. Fields and buttons also support **F1**;
+the Go to source location form has its own help and examples.
+
 ![Code workspace with a full-height source editor](images/code-editor.png)
 
 ## Editing

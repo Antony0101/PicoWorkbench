@@ -7,6 +7,150 @@
 static void put32(unsigned char *p, unsigned v) {
     for (unsigned i = 0; i < 4; i++) p[i] = (unsigned char)(v >> (8 * i));
 }
+
+static void target_contract(void) {
+    _Static_assert(SIM_ABI_VERSION == 1, "Target API must preserve ABI-1");
+    _Static_assert(sizeof(sim_snapshot_t) == 256, "ABI-1 snapshot layout changed");
+    _Static_assert(offsetof(sim_snapshot_t, pwm) == 124, "ABI-1 PWM offset changed");
+    sim_capabilities_t rp2040, rp2350, untouched;
+    memset(&untouched, 0xa5, sizeof(untouched));
+    rp2040 = untouched;
+    assert(sim_get_target_capabilities(99, &rp2040, sizeof(rp2040)) < 0);
+    assert(memcmp(&rp2040, &untouched, sizeof(rp2040)) == 0);
+    assert(sim_get_target_capabilities(SIM_TARGET_RP2040, &rp2040, sizeof(rp2040) - 1) < 0);
+    assert(memcmp(&rp2040, &untouched, sizeof(rp2040)) == 0);
+    assert(sim_get_target_capabilities(SIM_TARGET_RP2040, NULL, sizeof(rp2040)) < 0);
+    assert(sim_get_target_capabilities(SIM_TARGET_RP2040, &rp2040, sizeof(rp2040)) == 0);
+    assert(sim_get_target_capabilities(SIM_TARGET_RP2350A_ARM_S, &rp2350, sizeof(rp2350)) == 0);
+    assert(rp2040.version == 1 && rp2040.struct_size == sizeof(rp2040));
+    assert(rp2040.execution_supported && rp2040.target_id == SIM_TARGET_RP2040);
+    assert(rp2040.flash_size == 0x200000 && rp2040.ram_size == 0x42000);
+    assert(rp2040.irq_count == 32 && rp2040.irq_bank_count == 1);
+    assert(rp2040.pwm_slice_count == 8 && rp2040.pio_count == 2 && rp2040.dma_channel_count == 12);
+    assert(!rp2350.execution_supported && rp2350.target_id == SIM_TARGET_RP2350A_ARM_S);
+    assert(rp2350.flash_base == 0x10000000 && rp2350.flash_size == 0x400000);
+    assert(rp2350.ram_base == 0x20000000 && rp2350.ram_size == 0x82000);
+    assert(rp2350.gpio_count == 30 && rp2350.core_count == 2 && rp2350.irq_count == 52 && rp2350.irq_bank_count == 2);
+    assert(rp2350.pwm_slice_count == 12 && rp2350.pio_count == 3 && rp2350.pio_sm_count == 4);
+    assert(rp2350.dma_channel_count == 16 && rp2350.dma_irq_count == 4 && rp2350.timer_count == 2);
+    assert(rp2350.clock_max_hz == 150000000);
+    struct { sim_capabilities_t caps; uint64_t tail[2]; } large;
+    memset(&large, 0x5a, sizeof(large));
+    assert(sim_get_target_capabilities(1, &large.caps, sizeof(large)) == 0);
+    assert(large.tail[0] == UINT64_C(0x5a5a5a5a5a5a5a5a) && large.tail[1] == large.tail[0]);
+
+    assert(sim_create_target(99, 1000000) == NULL);
+    assert(sim_create_target(SIM_TARGET_RP2040, 133000001) == NULL);
+    assert(sim_create_target(SIM_TARGET_RP2350A_ARM_S, 150000001) == NULL);
+    assert(sim_create_target(SIM_TARGET_RP2350A_ARM_S, 999) == NULL);
+    sim_t *old = sim_create(1000000), *next = sim_create_target(SIM_TARGET_RP2350A_ARM_S, 150000000);
+    assert(old && next);
+    sim_capabilities_t actual;
+    assert(sim_get_capabilities(old, &actual, sizeof(actual)) == 0 && memcmp(&actual, &rp2040, sizeof(actual)) == 0);
+    assert(sim_get_capabilities(next, &actual, sizeof(actual)) == 0 && memcmp(&actual, &rp2350, sizeof(actual)) == 0);
+    assert(sim_get_capabilities(NULL, &actual, sizeof(actual)) < 0);
+    sim_snapshot_v2_t snapshot;
+    assert(sim_snapshot_v2(next, &snapshot, sizeof(snapshot)) == 0);
+    assert(snapshot.version == 2 && snapshot.struct_size == sizeof(snapshot));
+    assert(!snapshot.available && snapshot.target_id == 1 && !snapshot.loaded);
+    assert(snapshot.clock_hz == 150000000 && snapshot.stop_reason == SIM_NO_IMAGE);
+    sim_snapshot_v2_t protected_snapshot;
+    memset(&snapshot, 0xa5, sizeof(snapshot)); protected_snapshot = snapshot;
+    assert(sim_snapshot_v2(next, &snapshot, sizeof(snapshot) - 1) < 0);
+    assert(memcmp(&snapshot, &protected_snapshot, sizeof(snapshot)) == 0);
+    assert(sim_snapshot_v2(NULL, &snapshot, sizeof(snapshot)) < 0);
+    assert(sim_snapshot_v2(next, NULL, sizeof(snapshot)) < 0);
+
+    sim_pwm_snapshot_v2_t pwm;
+    for (unsigned slice = 0; slice < 12; slice++) {
+        assert(sim_pwm_snapshot_v2(next, slice, &pwm, sizeof(pwm)) == 0);
+        assert(pwm.slice == slice && !pwm.available && !pwm.csr && !pwm.top);
+    }
+    assert(sim_pwm_snapshot_v2(next, 12, &pwm, sizeof(pwm)) < 0);
+    assert(sim_pwm_snapshot_v2(next, 0, &pwm, sizeof(pwm) - 1) < 0);
+    sim_pio_snapshot_v2_t pio;
+    for (unsigned block = 0; block < 3; block++) {
+        assert(sim_pio_snapshot_v2(next, block, &pio, sizeof(pio)) == 0);
+        assert(pio.block == block && !pio.available && !pio.state.sm[3].enabled);
+    }
+    assert(sim_pio_snapshot_v2(next, 3, &pio, sizeof(pio)) < 0);
+    sim_dma_channel_snapshot_v2_t channel;
+    for (unsigned number = 0; number < 16; number++) {
+        assert(sim_dma_channel_snapshot_v2(next, number, &channel, sizeof(channel)) == 0);
+        assert(channel.channel == number && !channel.available && !channel.state.ctrl);
+    }
+    assert(sim_dma_channel_snapshot_v2(next, 16, &channel, sizeof(channel)) < 0);
+    sim_dma_irq_snapshot_v2_t irq;
+    for (unsigned number = 0; number < 4; number++) {
+        assert(sim_dma_irq_snapshot_v2(next, number, &irq, sizeof(irq)) == 0);
+        assert(irq.irq == number && !irq.available && !irq.intr && !irq.ints);
+    }
+    assert(sim_dma_irq_snapshot_v2(next, 4, &irq, sizeof(irq)) < 0);
+    sim_core_snapshot_v2_t core;
+    sim_irq_bank_snapshot_v2_t bank;
+    for (unsigned number = 0; number < 2; number++) {
+        assert(sim_core_snapshot_v2(next, number, &core, sizeof(core)) == 0);
+        assert(core.core == number && !core.available && !core.state.launched);
+        for (unsigned index = 0; index < 2; index++) {
+            assert(sim_irq_bank_snapshot_v2(next, number, index, &bank, sizeof(bank)) == 0);
+            assert(bank.core == number && bank.bank == index && !bank.available && !bank.enabled);
+        }
+    }
+    assert(sim_core_snapshot_v2(next, 2, &core, sizeof(core)) < 0);
+    assert(sim_irq_bank_snapshot_v2(next, 0, 2, &bank, sizeof(bank)) < 0);
+    assert(sim_irq_bank_snapshot_v2(next, 2, 0, &bank, sizeof(bank)) < 0);
+
+    /* Fixed ABI-1 arrays must reject the larger target without touching output. */
+    sim_snapshot_t legacy, legacy_copy;
+    memset(&legacy, 0xa5, sizeof(legacy)); legacy_copy = legacy;
+    assert(sim_snapshot(next, &legacy) < 0 && memcmp(&legacy, &legacy_copy, sizeof(legacy)) == 0);
+    sim_dma_snapshot_t dma, dma_copy;
+    memset(&dma, 0xa5, sizeof(dma)); dma_copy = dma;
+    assert(sim_dma_snapshot(next, &dma) < 0 && memcmp(&dma, &dma_copy, sizeof(dma)) == 0);
+    sim_pio_snapshot_t legacy_pio, pio_copy;
+    memset(&legacy_pio, 0xa5, sizeof(legacy_pio)); pio_copy = legacy_pio;
+    assert(sim_pio_snapshot(next, 0, &legacy_pio) < 0 && memcmp(&legacy_pio, &pio_copy, sizeof(legacy_pio)) == 0);
+    sim_cores_snapshot_t cores, cores_copy;
+    memset(&cores, 0xa5, sizeof(cores)); cores_copy = cores;
+    assert(sim_cores_snapshot(next, &cores) < 0 && memcmp(&cores, &cores_copy, sizeof(cores)) == 0);
+    unsigned char bytes[4] = {0};
+    assert(sim_peek_memory(next, 0x20000000, bytes, sizeof(bytes)) < 0);
+    assert(sim_load_elf(next, bytes, sizeof(bytes)) < 0);
+    assert(sim_load_elf_sdk(next, bytes, sizeof(bytes)) < 0);
+    assert(sim_load_flash(next, bytes, sizeof(bytes), bytes, sizeof(bytes)) < 0);
+    assert(sim_load_uf2(next, bytes, sizeof(bytes), bytes, sizeof(bytes)) < 0);
+    assert(sim_reset(next) < 0 && sim_run_until(next, 1, 1) == SIM_FAULT && sim_step(next) == SIM_FAULT);
+    assert(sim_connect_gpio(next, 0, 0) < 0 && sim_breakpoint(next, 0x10000000, 1) < 0);
+    assert(sim_schedule_gpio(next, 0, 0, SIM_LOW) < 0 && sim_schedule_uart(next, 0, 0, 'A') < 0);
+    assert(sim_schedule_adc(next, 0, 0, 0) < 0 && strstr(sim_error(next), "Phase 2"));
+    sim_device_request_t request;
+    assert(sim_get_device_request(next, &request) < 0 && sim_complete_device_request(next, 1, 0, 0) < 0);
+    assert(sim_snapshot_v2(next, &snapshot, sizeof(snapshot)) == 0);
+    assert(snapshot.stop_reason == SIM_NO_IMAGE && !snapshot.loaded && !snapshot.instructions && !snapshot.time_ns);
+
+    /* RP2040 versioned results agree with unchanged legacy inspection. */
+    assert(sim_snapshot(old, &legacy) == 0 && sim_snapshot_v2(old, &snapshot, sizeof(snapshot)) == 0);
+    assert(snapshot.available && snapshot.target_id == 0);
+    assert(memcmp(snapshot.registers, legacy.registers, sizeof(snapshot.registers)) == 0);
+    for (unsigned slice = 0; slice < 8; slice++) {
+        assert(sim_pwm_snapshot_v2(old, slice, &pwm, sizeof(pwm)) == 0 && pwm.available);
+        assert(pwm.csr == legacy.pwm[slice][0] && pwm.div == legacy.pwm[slice][1]);
+        assert(pwm.cc == legacy.pwm[slice][2] && pwm.top == legacy.pwm[slice][3]);
+    }
+    assert(sim_pwm_snapshot_v2(old, 8, &pwm, sizeof(pwm)) < 0);
+    assert(sim_dma_snapshot(old, &dma) == 0);
+    for (unsigned number = 0; number < 12; number++) {
+        assert(sim_dma_channel_snapshot_v2(old, number, &channel, sizeof(channel)) == 0);
+        assert(channel.available && memcmp(&channel.state, &dma.channels[number], sizeof(channel.state)) == 0);
+    }
+    assert(sim_dma_channel_snapshot_v2(old, 12, &channel, sizeof(channel)) < 0);
+    assert(sim_dma_irq_snapshot_v2(old, 2, &irq, sizeof(irq)) < 0);
+    assert(sim_pio_snapshot_v2(old, 2, &pio, sizeof(pio)) < 0);
+    assert(sim_core_snapshot_v2(old, 0, &core, sizeof(core)) == 0 && core.available && core.state.launched);
+    assert(sim_irq_bank_snapshot_v2(old, 0, 0, &bank, sizeof(bank)) == 0 && bank.available);
+    assert(sim_irq_bank_snapshot_v2(old, 0, 1, &bank, sizeof(bank)) < 0);
+    sim_destroy(old); sim_destroy(next);
+}
 static int fixture_smoke(const char *path, int sdk) {
     FILE *file = fopen(path, "rb");
     if (!file) { perror(path); return 1; }
@@ -44,6 +188,7 @@ static int fixture_smoke(const char *path, int sdk) {
 int main(int argc, char **argv) {
     if (argc == 2) return fixture_smoke(argv[1], 0);
     if (argc == 3 && strcmp(argv[1], "--sdk") == 0) return fixture_smoke(argv[2], 1);
+    target_contract();
     unsigned char elf[268] = {0};
     memcpy(elf, "\177ELF\1\1\1", 7);
     elf[16] = 2; elf[18] = 40; elf[20] = 1;

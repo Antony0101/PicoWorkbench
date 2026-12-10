@@ -55,9 +55,17 @@ class ToolchainProfile:
     identity: str
     warnings: tuple[str, ...] = ()
     include_roots: tuple[str, ...] = ()
+    board: str = 'pico'
+    arm_profile: str = 'rp2040-arm'
+    compiler_flags: tuple[str, ...] = ('-mcpu=cortex-m0plus', '-mthumb')
 
     @classmethod
-    def discover(cls, *, sdk_path='', compiler='', cmake='', make='', host_cc='', host_cxx=''):
+    def discover(cls, *, sdk_path='', compiler='', cmake='', make='', host_cc='', host_cxx='',
+                 target=None, board=None, arm_profile=None):
+        from .targets import resolve_target
+        selected = resolve_target(target, board=board, arm_profile=arm_profile)
+        if selected.native_id != 0:
+            raise ValueError(f'{selected.display_name} SDK toolchain profile is not enabled in Phase 1')
         from .sdk_install import managed_sdk
         local_sdk = ROOT / '.tools/pico-sdk-2.2.0'
         sdk = Path(sdk_path or os.environ.get('PICO_SDK_PATH') or (local_sdk if local_sdk.is_dir() else managed_sdk())).expanduser().resolve()
@@ -97,10 +105,10 @@ class ToolchainProfile:
         compiler_version = probe([cc, '--version']).splitlines()[0]
         if probe([cc, '-dumpmachine']) != 'arm-none-eabi':
             raise ValueError('Select an arm-none-eabi GCC cross compiler')
-        newlib = probe([cc, '-mcpu=cortex-m0plus', '-mthumb', '-print-file-name=libc.a'])
+        newlib = probe([cc, *selected.compiler_flags, '-print-file-name=libc.a'])
         if not Path(newlib).is_file():
             raise ValueError('ARM Newlib libc.a was not found; install the ARM Newlib package')
-        stdcpp = probe([str(cxx), '-mcpu=cortex-m0plus', '-mthumb', '-print-file-name=libstdc++.a'])
+        stdcpp = probe([str(cxx), *selected.compiler_flags, '-print-file-name=libstdc++.a'])
         if not Path(stdcpp).is_file():
             raise ValueError('ARM libstdc++ is missing. Install libstdc++-arm-none-eabi-dev and libstdc++-arm-none-eabi-newlib, or select a complete ARM toolchain.')
         try:
@@ -114,7 +122,7 @@ class ToolchainProfile:
                          if line.startswith(' ') and Path(line.strip()).is_dir())
         for command in ([make_path, '--version'], [host_c, '--version'], [str(cxx), '--version']):
             probe(command)
-        identity_data = [str(sdk), version, cc, compiler_version, cmake_cmd, cmake_version,
+        identity_data = [selected.identity, list(selected.compiler_flags), str(sdk), version, cc, compiler_version, cmake_cmd, cmake_version,
                          make_path, host_c, host_cpp, str(Path(newlib).resolve()),
                          hashlib.sha256(text.encode()).hexdigest(),
                          hashlib.sha256(Path(newlib).read_bytes()).hexdigest(),
@@ -130,7 +138,8 @@ class ToolchainProfile:
             warnings.append('SDK sources differ from the pinned archive or contain additional sources; installation is modified/unverified')
         identity = hashlib.sha256(json.dumps(identity_data, sort_keys=True).encode()).hexdigest()
         return cls(str(sdk), cc, cmake_cmd, make_path, host_c, host_cpp, version,
-                   compiler_version, cmake_version, str(Path(newlib).resolve()), identity, tuple(warnings), includes)
+                   compiler_version, cmake_version, str(Path(newlib).resolve()), identity, tuple(warnings), includes,
+                   selected.board, selected.arm_profile, selected.compiler_flags)
 
     def to_dict(self):
         return asdict(self)

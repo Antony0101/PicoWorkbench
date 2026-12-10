@@ -8,6 +8,7 @@ include requirements-dev.lock
 recursive-include bindings *.py
 recursive-include engine *.c *.h
 recursive-include firmware *.c *.ld
+recursive-include firmware *.S
 recursive-include firmware CMakeLists.txt
 recursive-include firmware *.h *.cmake *.py *.csv *.md
 recursive-include firmware *.pio *.in
@@ -17,6 +18,7 @@ recursive-include docs *.json
 recursive-include docs *.png
 recursive-include plan *.md
 recursive-include tools *.py
+recursive-include tools *.json *.c *.h *.S *.ld
 recursive-include examples *.json
 recursive-include tests *.py
 prune build

@@ -22,7 +22,7 @@ ffibuilder.set_source(
     "rp2040_sim._native",
     '#include "rp2040_sim.h"',
     sources=[f"engine/src/{name}.c" for name in
-             ("sim", "cpu", "bus", "scheduler", "gpio", "peripherals", "pio", "dma", "multicore", "system", "bootrom", "image", "flash", "rtc")],
+             ("sim", "target", "cpu", "bus", "scheduler", "gpio", "peripherals", "pio", "dma", "multicore", "system", "bootrom", "image", "flash", "rtc")],
     depends=["engine/include/rp2040_sim.h", "engine/src/sim_internal.h"],
     include_dirs=[str(ROOT / "engine/include"), str(UNICORN / "include"),
                   str(LOCAL_HEADERS / f"python{sys.version_info.major}.{sys.version_info.minor}"),

@@ -47,6 +47,8 @@ Tests skip unavailable optional prerequisites, so a green partial run does not
 establish the full acceptance result. Check the test summary. GUI tests select
 Qt's offscreen platform; interactive WSLg checks still need a working display.
 See [Validation](docs/validation.md) for detailed evidence and outstanding checks.
+The [RP2350 Arm Phase 0 study](docs/rp2350-phase0.md) documents the separate,
+development-only M33 feasibility runner and its pinned source prerequisites.
 
 After changing C engine sources or headers, rebuild before running Python tests:
 

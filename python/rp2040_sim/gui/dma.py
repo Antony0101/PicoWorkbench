@@ -1,8 +1,9 @@
 """DMA inspector consumes immutable copies supplied by the engine worker."""
 from PySide6.QtWidgets import (
     QWidget, QVBoxLayout, QLabel, QTableWidget, QTableWidgetItem, QHeaderView,
-    QPlainTextEdit,
+    QPlainTextEdit, QHBoxLayout,
 )
+from .help import help_button, set_help
 
 
 def request_name(number):
@@ -24,9 +25,28 @@ class DmaInspector(QWidget):
         layout = QVBoxLayout(self)
         self.summary = QLabel("Waiting for DMA state…")
         self.summary.setWordWrap(True)
-        layout.addWidget(self.summary)
+        header = QHBoxLayout()
+        header.addWidget(self.summary, 1)
+        header.addWidget(help_button(self, 'DMA inspector',
+            'DMA transfers data between memory and supported peripherals without the CPU issuing each read/write. This view lists the selected target’s channels. '
+            'Select a channel row to see its addresses and control settings.\n\n'
+            'Remaining is the number of transfers still pending, not necessarily bytes: the transfer width can be a byte, halfword (2 bytes), or word (4 bytes). '
+            'Reload is the count copied into a new transfer when triggered. Pacing identifies the request source that makes a transfer ready, such as a PIO FIFO, ADC, timer, or permanent request.\n\n'
+            'Running means a channel is active; Waiting means it is awaiting its pacing condition; Paused means BUSY remains set but its enable bit is clear. '
+            'Bus error indicates a failed address or transfer. Raw IRQ and the target’s IRQ outputs are hexadecimal interrupt bit masks.\n\n'
+            'This inspector does not start, stop, or acknowledge DMA. It reads copied state without changing firmware. The transfer timing is functional, not cycle accurate. '
+            'Metadata-only targets list their channels and IRQ outputs with Unavailable values; these are not idle runtime states.'))
+        layout.addLayout(header)
         self.channels = QTableWidget(12, 5)
         self.channels.setHorizontalHeaderLabels(["Ch", "State", "Remaining", "Reload", "Pacing"])
+        set_help(self.channels, 'DMA channel status',
+            'Select a channel row for the detailed address and control view below. Remaining and Reload are transfer counts, not byte counts; '
+            'the channel’s byte, halfword, or word width determines the number of bytes per transfer. '
+            'Pacing is the data request source. Selecting a row does not start or stop a channel.')
+        for column, text in enumerate(('DMA channel number', 'Current modeled transfer state',
+                'Transfers still pending; multiply by transfer width for bytes', 'Count used when the channel is triggered',
+                'Data request source that allows each transfer')):
+            self.channels.horizontalHeaderItem(column).setToolTip(text)
         self.channels.verticalHeader().hide()
         self.channels.verticalHeader().setDefaultSectionSize(24)
         self.channels.setFixedHeight(320)
@@ -40,14 +60,34 @@ class DmaInspector(QWidget):
         layout.addWidget(self.channels)
         self.details = QPlainTextEdit()
         self.details.setReadOnly(True)
+        set_help(self.details, 'Selected DMA channel',
+            'READ_ADDR and WRITE_ADDR are the current source and destination addresses. Increment/fixed shows whether each address advances after a transfer. '
+            'CTRL is the raw hexadecimal control register.\n\n'
+            'A ring wraps the selected read or write address within the listed power-of-two byte range. Chain starts another channel on completion; '
+            'chaining to the same channel disables chaining. Byte swap reverses bytes in each transfer. Quiet IRQ changes completion interrupt behavior. '
+            'For a DMA timer fraction N/D, requests accrue at N/D of the functional clock rate; a zero numerator disables that timer’s requests. '
+            'These values are read-only.')
         layout.addWidget(self.details)
         self.channels.currentCellChanged.connect(self.refresh_details)
         self.channels.setCurrentCell(0, 0)
 
     def display(self, state):
         self.snapshot = state
-        self.summary.setText(f"Raw IRQ 0x{state.intr:03x}\n"
-                             f"IRQ0 0x{state.ints[0]:03x} · IRQ1 0x{state.ints[1]:03x}")
+        self.channels.setRowCount(len(state.channels))
+        for row in range(len(state.channels)):
+            for column in range(self.channels.columnCount()):
+                if self.channels.item(row, column) is None:
+                    self.channels.setItem(row, column, QTableWidgetItem(''))
+        if not getattr(state, 'available', True):
+            irqs = ' · '.join(f'IRQ{index}: Unavailable' for index in range(len(state.ints)))
+            self.summary.setText(f'{len(state.channels)} channels · runtime state unavailable\n{irqs}')
+            for row in range(len(state.channels)):
+                for column in range(self.channels.columnCount()):
+                    self.channels.item(row, column).setText(str(row) if column == 0 else 'Unavailable')
+            self.refresh_details()
+            return
+        self.summary.setText(f"Raw IRQ 0x{state.intr:03x}\n" +
+                             ' · '.join(f'IRQ{index} 0x{value:03x}' for index, value in enumerate(state.ints)))
         for row, channel in enumerate(state.channels):
             if channel.ctrl & (3 << 29):
                 status = "Bus error"
@@ -63,7 +103,12 @@ class DmaInspector(QWidget):
     def refresh_details(self, *_):
         if self.snapshot is None:
             return
-        row = max(0, self.channels.currentRow())
+        row = max(0, min(self.channels.currentRow(), len(self.snapshot.channels) - 1))
+        if not getattr(self.snapshot, 'available', True):
+            self.details.setPlainText(f'Channel {row} · Unavailable\n'
+                f'{len(self.snapshot.channels)} channels · {len(self.snapshot.ints)} IRQ outputs\n\n'
+                'DMA registers, transfer state and pacing are not implemented for this target.')
+            return
         c = self.snapshot.channels[row]
         width = ("byte", "halfword", "word", "reserved")[(c.ctrl >> 2) & 3]
         ring = (c.ctrl >> 6) & 15

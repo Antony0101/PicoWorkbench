@@ -261,6 +261,7 @@ bool sim_dma_write(sim_t *s, uint32_t address, uint32_t value) {
 
 int sim_dma_snapshot(sim_t *s, sim_dma_snapshot_t *out) {
     if (!s || !out) return -1;
+    if (sim_require_execution(s, "ABI-1 DMA snapshot; use indexed v2 queries")) return -1;
     memset(out, 0, sizeof(*out));
     dma_t *d = &s->dma;
     out->intr = d->intr;

@@ -401,6 +401,7 @@ void sim_cpu_stop(sim_t *s) {
 
 int sim_breakpoint(sim_t *s, uint32_t address, int enabled) {
     if (!s || (address & 1)) return -1;
+    if (sim_require_execution(s, "Breakpoints")) return -1;
     for (unsigned i = 0; i < s->break_count; i++) {
         if (s->breaks[i] == address) {
             if (!enabled) s->breaks[i] = s->breaks[--s->break_count];
