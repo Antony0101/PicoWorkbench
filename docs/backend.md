@@ -8,6 +8,12 @@ preview selects Cortex-M33. Chip registers, GPIO, interrupts, SysTick,
 exception frames, timing, and external interactions are implemented by this
 project rather than assumed to exist in the CPU backend.
 
+The model-14 M33 adapter gives each IT slot a precise counted stop, preserving
+IT state at hooks, faults and block exits. This avoids upstream Unicorn's
+whole-IT-block counting behavior corrupting compiled multi-slot conditional
+code. RP2040 retains its legacy translator path. See `tests/test_rp2350_it.py`
+and the [Phase 8 profile](rp2350-phase8.md).
+
 The execution proof cross-compiles freestanding Cortex-M0+ C firmware and runs
 it through the native interface. Tests check instructions/flags, independent
 instances, timer/GPIO IRQs, nested priorities, PRIMASK, SVC, MSP/PSP exception

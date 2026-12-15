@@ -49,6 +49,7 @@ them, including when firmware is encoded as text:
 | --- | --- |
 | Compiled Pico SDK C workloads | [SDK-NOTICES.txt](python/rp2040_sim/assets/SDK-NOTICES.txt) and [sdk-provenance.json](python/rp2040_sim/assets/sdk-provenance.json): Pico SDK, pico_printf, Newlib and compiler runtime notices |
 | MicroPython 1.26.1 UART firmware | [MICROPYTHON-NOTICES.txt](python/rp2040_sim/assets/MICROPYTHON-NOTICES.txt) and [micropython-provenance.json](python/rp2040_sim/assets/micropython-provenance.json): interpreter and pinned dependency notices |
+| Pico 2 Arm MicroPython 1.26.1 UART firmware | Separate [MICROPYTHON-PICO2-NOTICES.txt](python/rp2040_sim/assets/MICROPYTHON-PICO2-NOTICES.txt) and [micropython-pico2-provenance.json](python/rp2040_sim/assets/micropython-pico2-provenance.json): interpreter, dependency and Cortex-M33 attribution |
 | SSD1306 driver and inline dashboard driver | [ssd1306-LICENSE.txt](python/rp2040_sim/assets/ssd1306-LICENSE.txt) and [ssd1306-provenance.json](python/rp2040_sim/assets/ssd1306-provenance.json): upstream source, revision, checksum and license collection |
 
 The source and build instructions for these profiles are in

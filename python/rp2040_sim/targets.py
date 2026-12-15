@@ -84,7 +84,7 @@ _CHIPS = {
         timer_count=2, max_clock_hz=150_000_000, sdk_platform="rp2350-arm-s",
         compiler_flags=("-mcpu=cortex-m33", "-mthumb", "-march=armv8-m.main+fp+dsp",
                         "-mfloat-abi=softfp", "-mcmse"), execution_supported=True,
-        model_version=13,
+        model_version=14,
     ),
 }
 _BOARDS = {

@@ -1,0 +1,125 @@
+{
+  "schema": 1,
+  "version": "1.26.1",
+  "board": "pico2",
+  "chip": "rp2350a",
+  "arm_profile": "rp2350-arm-s",
+  "model_version": 14,
+  "startup": "rom",
+  "profile": "SIM_PICO2_ARM UART; USB disabled",
+  "rom_sha256": "196c503fbb17b2ad21a1f496574786af698f9376af9a5f79e5e75293c9e12191",
+  "compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+  "build_identity": {
+    "profile": {
+      "README.md": "dfec0f95ba6e0927d2d19136955e9187e7d77407a7351d9028079a22b87ee7cd",
+      "blink.py": "2f9b816632af54fcff1019935ec29c1e0e86c4ed449ce71560575d663fb637c5",
+      "manifest.py": "e6116d7a4a4d6ab1fc668c7b97ce185aa651fa87d3b7a1c8d9146850e200d478",
+      "mpconfigboard.cmake": "be449c33e709b192131fcc264fea852035bd8c6818ab9611a58627cd67919601",
+      "mpconfigboard.h": "9509f89b3b11be046a7d6a7be9be698f1a884baec77b6939d5b47e2ed26ad5b0",
+      "pins.csv": "c0ea657d09548764ca817f7d6739f0e617cb901de7bca15cc8079c5668dd63c8"
+    },
+    "compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "compiler_path": "/usr/bin/arm-none-eabi-gcc",
+    "compiler_sha256": "75b92f5a660264c95ed4763557b0643d1e388f7cd495e6581353854f41c8cf89",
+    "sources": [
+      [
+        "micropython-1.26.1",
+        "10600e844f02a8b448cf176df71031d2eb3d731097a809a963ce9c35cef3d613"
+      ],
+      [
+        "pico-sdk-micropython-1.26.1",
+        "6151b5b4541b83b38b3e4f91995a79d895cb689b3d3c2c8ebc2e19ea66a86854"
+      ],
+      [
+        "tinyusb-micropython-1.26.1",
+        "c1c9dca6664960b4707f3b100f0e037a5680902a47cb5c0858205bedeb179d3c"
+      ],
+      [
+        "mbedtls-micropython-1.26.1",
+        "7dc3219b00ab2d33d5108a6cfb1b6d11c1476f882493acdf0be5bcc9a181336b"
+      ]
+    ],
+    "platform": "rp2350-arm-s",
+    "git_tag": "v1.26.1",
+    "source_date_epoch": "1757548800"
+  },
+  "compiler_architecture_flags": [
+    "-mcpu=cortex-m33",
+    "-mthumb",
+    "-march=armv8-m.main+fp+dsp",
+    "-mfloat-abi=softfp",
+    "-mcmse"
+  ],
+  "elf_attributes": {
+    "TAG_CPU_NAME": "8-M.MAIN",
+    "TAG_CPU_ARCH": 17,
+    "TAG_CPU_ARCH_PROFILE": 77,
+    "TAG_THUMB_ISA_USE": 3,
+    "TAG_FP_ARCH": 8,
+    "TAG_ABI_PCS_WCHAR_T": 4,
+    "TAG_ABI_FP_DENORMAL": 1,
+    "TAG_ABI_FP_EXCEPTIONS": 1,
+    "TAG_ABI_FP_NUMBER_MODEL": 3,
+    "TAG_ABI_ALIGN_NEEDED": 1,
+    "TAG_ABI_ENUM_SIZE": 1,
+    "TAG_ABI_HARDFP_USE": 1,
+    "TAG_CPU_UNALIGNED_ACCESS": 1,
+    "TAG_DSP_EXTENSION": 1
+  },
+  "compile_commands_sha256": "45ca27bb54b3622d8ca97e83afbd689b738e3ae09d7c6a990e7a5615e10fab76",
+  "sources": {
+    "micropython-1.26.1": {
+      "repository": "micropython/micropython",
+      "revision": "refs/tags/v1.26.1",
+      "archive_sha256": "10600e844f02a8b448cf176df71031d2eb3d731097a809a963ce9c35cef3d613"
+    },
+    "pico-sdk-micropython-1.26.1": {
+      "repository": "raspberrypi/pico-sdk",
+      "revision": "9a4113fbbae65ee82d8cd6537963bc3d3b14bcca",
+      "archive_sha256": "6151b5b4541b83b38b3e4f91995a79d895cb689b3d3c2c8ebc2e19ea66a86854"
+    },
+    "tinyusb-micropython-1.26.1": {
+      "repository": "hathach/tinyusb",
+      "revision": "5217cee5de4cd555018da90f9f1bcc87fb1c1d3a",
+      "archive_sha256": "c1c9dca6664960b4707f3b100f0e037a5680902a47cb5c0858205bedeb179d3c"
+    },
+    "mbedtls-micropython-1.26.1": {
+      "repository": "Mbed-TLS/mbedtls",
+      "revision": "107ea89daaefb9867ea9121002fbbdf926780e98",
+      "archive_sha256": "7dc3219b00ab2d33d5108a6cfb1b6d11c1476f882493acdf0be5bcc9a181336b"
+    }
+  },
+  "profile_sha256": {
+    "README.md": "dfec0f95ba6e0927d2d19136955e9187e7d77407a7351d9028079a22b87ee7cd",
+    "blink.py": "2f9b816632af54fcff1019935ec29c1e0e86c4ed449ce71560575d663fb637c5",
+    "manifest.py": "e6116d7a4a4d6ab1fc668c7b97ce185aa651fa87d3b7a1c8d9146850e200d478",
+    "mpconfigboard.cmake": "be449c33e709b192131fcc264fea852035bd8c6818ab9611a58627cd67919601",
+    "mpconfigboard.h": "9509f89b3b11be046a7d6a7be9be698f1a884baec77b6939d5b47e2ed26ad5b0",
+    "pins.csv": "c0ea657d09548764ca817f7d6739f0e617cb901de7bca15cc8079c5668dd63c8"
+  },
+  "uf2_sha256": "53ae97e08792a18aa8bec0e9f2ac78e565d4682fe2a4c7e91a6036d985f049ad",
+  "elf_sha256": "ce1e24175a327208463b18f9a85b1b6fb9b5283a9424f8b7edbcacb0bd9f5d83",
+  "flash_sha256": "53054fff5d0ad6dd55cf48c63c764b9ff0c2f48fab217240f8335b02d5186ef1",
+  "image": {
+    "container": "raw",
+    "image_type": 4129,
+    "vector_table": 268435456,
+    "entry": 268435805,
+    "stack": 537403392,
+    "image_def": 268435768,
+    "blocks": 2
+  },
+  "flash_size": 4194304,
+  "ram_size": 532480,
+  "memory_symbols": {
+    "__data_start__": 536871184,
+    "__GcHeapEnd": 537391104,
+    "__StackBottom": 537391104,
+    "__data_end__": 536874608,
+    "__StackTop": 537403392,
+    "__GcHeapStart": 536877476
+  },
+  "filesystem_offset": 1048576,
+  "filesystem_size": 3145728,
+  "source_date_epoch": "1757548800"
+}

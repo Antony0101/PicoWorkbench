@@ -480,3 +480,43 @@ already available, hash-verified local B2 resource. No physical hardware, comple
 silicon-errata, cryptographic assurance or leak-sanitizer result is claimed.
 Exact logs, hashes, scope and artifact identities are in the
 [Phase 7 validation record](benchmarks/rp2350-phase7-linux.json).
+
+## RP2350 Phase 8 Pico 2 UART MicroPython
+
+Model 14 adds the separate [Pico 2 Arm UART profile](rp2350-phase8.md), functional
+QMI/NOR erase/program and persistent LittleFS, precise M33 IT-block stopping,
+target-aware project assets, editor/REPL/files integration and provenance.
+The exact pinned MicroPython UF2 boots through the authentic local A2 ROM.
+
+The broad regression run produced 1,255 passes, 25 optional skips and four
+failures. Three worker cases exposed missing guards for REPL operations on
+unbuilt C projects and a flash baseline on an unloaded target. These are fixed.
+The fourth test lacked its pinned SDK path. All 65 target/startup cases passed
+with SDK 2.2.0 explicitly configured, including one previously skipped case.
+Three additional menu/flash-protection/QMI-peek checks passed, giving **1,263
+distinct passing checks and 24 optional skips**, with no unresolved failure.
+Focused GUI tests rerun Python upload/interrupt and file-worker behavior after
+the guard fix.
+
+Runtime tests cover arithmetic/math, large raw upload and tracebacks,
+GPIO/sleep/ADC, heap bounds and clocks, leap-day RTC rollover, binary/Unicode
+files, reset/export/reload and exact replay with different instruction budgets.
+Desktop file operations and edits during transfers pass on both boards.
+Pico 2 guest file helpers take longer than legacy M0 execution; their GUI
+acceptance waits allow that work to finish while individual helper timeouts
+remain bounded.
+
+Native CMake/CFFI and ASan/UBSan engine checks pass, including exact Pico 2
+MicroPython write/reset/export/reload and the prior SAU/SecureFault/A2 SDK
+oracles. Leak detection is disabled. Source/wheel checks use the private backend
+and separate runtime assets outside the checkout, with official ROMs supplied
+through explicit environment paths. Installed CLI checks cover both targets,
+replay, cross-target rejection, C building and 4 MiB flash export. Installed Qt
+offscreen/Fusion checks cover all four views, target information, upload,
+interrupt, reset and device file listing.
+
+Exact logs, source/binary/toolchain provenance, scope and distribution hashes are
+in the [Phase 8 validation record](benchmarks/rp2350-phase8-linux.json). General
+Python modules, USB, Python threads, networking, PSRAM, RISC-V, physical-board
+comparison, cycle accuracy and cryptographic assurance are not inferred from
+these results.

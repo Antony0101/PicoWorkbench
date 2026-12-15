@@ -12,7 +12,7 @@ def parser():
     gui.add_argument("--project", type=Path)
     gui.add_argument("--screenshot", type=Path, help="Save an offscreen-capable smoke-test screenshot and exit")
     run = commands.add_parser("run", help="Run firmware headlessly")
-    run.add_argument("firmware", nargs="?", type=Path, help="ELF, RP2040 UF2 or flash binary; defaults to bundled demo")
+    run.add_argument("firmware", nargs="?", type=Path, help="ELF, target-specific Arm UF2 or flash binary; defaults to bundled demo")
     run.add_argument("--project", type=Path)
     run.add_argument('--board', choices=('pico', 'pico2'), help='Explicit board; must match --project when supplied')
     run.add_argument("--duration-ms", type=float, default=1000)
@@ -141,11 +141,11 @@ def main(argv=None):
         try:
             simulation.engine.require_execution()
             image = args.firmware or (project.resolve(project.firmware) if project.firmware else None)
-            if project.target.native_id == 1 and image is None:
+            if project.target.native_id == 1 and image is None and project.builtin != 'micropython':
                 raise ValueError('Pico 2 requires a built direct-load ELF or a verified SDK ELF; build the project before running')
             if project.sdk_project and image is None:
                 raise ValueError('SDK project requires a built firmware ELF; configure/build it first')
-            simulation.load(image or demo.image(project.builtin))
+            simulation.load(image or demo.image(project.builtin, target=project.target))
             deadline = int(args.duration_ms * 1_000_000)
             trace = args.trace.open("w") if args.trace else None
             transfer = None

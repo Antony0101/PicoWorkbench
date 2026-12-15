@@ -34,7 +34,7 @@ def test_offline_backend_requires_an_explicit_available_source(tmp_path, monkeyp
 def test_production_extension_contains_the_pinned_private_backend():
     from rp2040_sim import _native
 
-    patch_inputs = [backend.HEADER, backend.PATCHES / 'mclass_state.c',
+    patch_inputs = [Path(backend.__file__), backend.HEADER, backend.PATCHES / 'mclass_state.c',
                     backend.PATCHES / 'fp_permission.c', backend.PATCHES / 'ppb_permission.c',
                     backend.PATCHES / 'security_lookup.c', backend.ACCESS_HEADER,
                     backend.PATCHES / 'bus_permission.c']

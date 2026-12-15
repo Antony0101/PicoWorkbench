@@ -176,7 +176,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         if self.project.folder_project and self.source_path:
             initial = self.source_path.read_text()
         if initial is None:
-            initial = self.source_path.read_text() if self.source_path and self.source_path.is_file() else '' if self.project.sdk_project else self.project.source_text if self.project.source_text is not None else demo.source(self.project.builtin) if self.project.builtin else ''
+            initial = self.source_path.read_text() if self.source_path and self.source_path.is_file() else '' if self.project.sdk_project else self.project.source_text if self.project.source_text is not None else demo.source(self.project.builtin, target=self.project.target) if self.project.builtin else ''
         self.editor.setPlainText(initial)
         self.source_saved = self.source_path.read_text() if self.source_path and self.source_path.is_file() else self.editor.toPlainText()
         self.saved_document = fingerprint(self.project, self.editor.toPlainText())
@@ -217,9 +217,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         header_layout = QHBoxLayout(self.header)
         header_layout.setContentsMargins(14, 0, 6, 0)
         header_layout.setSpacing(16)
-        brand = QLabel('RP2040 LAB')
-        brand.setStyleSheet('color: #73dfbc; font-size: 13px; font-weight: 700;')
-        header_layout.addWidget(brand)
+        self.brand = QLabel('RP2040 LAB')
+        self.brand.setStyleSheet('color: #73dfbc; font-size: 13px; font-weight: 700;')
+        header_layout.addWidget(self.brand)
         self.main_menu = QMenuBar()
         self.main_menu.setNativeMenuBar(False)
         header_layout.addWidget(self.main_menu)
@@ -243,7 +243,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             ("New Pico SDK UART", lambda: self.new_sdk("sdk_uart"), None),
             ("New ROM boot blink", self.new_rom, None),
             ("New ROM flash test", lambda: self.new_rom(True), None),
-            ("New MicroPython project", self.new_micropython, None),
+            ("New MicroPython project", lambda: self.new_micropython(), None),
+            ("New Pico 2 MicroPython project", lambda: self.new_micropython('pico2'), None),
             ("New C temperature dashboard", lambda: self.new_dashboard(), None),
             ("New MicroPython temperature dashboard", lambda: self.new_dashboard(True), None),
             ("Select boot ROM…", self.select_bootrom, None),
@@ -593,8 +594,10 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             "Other DREQ sources and checksum sniffing stop with diagnostics.\n\n"
             "Both runnable cores alternate single instructions on the functional clock; bus contention and simultaneous "
             "hardware cycles are not modeled. The core 1 launch protocol is a ROM shim.\n\n"
-            "PICO 2\n\nThe Arm core-0 profile supports I2C/SPI/PWM/ADC, watchdog ELF restart and POWMAN time/alarm handling. "
-            "Watchdog restart re-enters the configured ELF; it does not execute a real RP2350 boot ROM. PIO/DMA and core 1 are later milestones.\n\n"
+            "PICO 2\n\nBoth Arm cores support I2C/SPI/PWM/ADC, PIO, DMA, FIFO/doorbell interrupts and spinlocks. "
+            "The SDK shortcut and ordinary Arm Secure flash boot through the authentic A2 ROM are separate startup modes. "
+            "SAU/MPU and access controls are modeled. The separate MicroPython 1.26.1 UART profile supports GPIO, ADC, clocks, RTC and persistent files in 4 MiB flash. "
+            "Python threads and USB are disabled; signed/encrypted boot and OTP provisioning remain unavailable.\n\n"
             "NOT YET IMPLEMENTED\n\nUSB transfers/BOOTSEL USB and RP2040 watchdog countdown/reset. "
             "Other SDK/MicroPython modules require validation. Unsupported accesses stop with diagnostics.\n\n"
             "The board drawing shows logical chip GPIOs, including pins that have no Pico header connection."

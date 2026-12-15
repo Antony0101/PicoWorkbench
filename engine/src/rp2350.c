@@ -1,4 +1,4 @@
-/* RP2350A register front ends for the custom direct-load preview.
+/* RP2350A register front ends for direct, SDK and ordinary A2 ROM execution.
  * Register layouts/reset fields follow pico-sdk 2.2.0 hardware_regs/rp2350.
  * Timing is functional: clk_tick is the documented 12 MHz direct-load source,
  * UART is byte based, and clock/reset readiness transitions are immediate.
@@ -56,13 +56,17 @@ struct rp2350_state {
     uint32_t bootram[256], write_once[2];
     uint32_t access[64], access_lock, force_core_ns, gpio_nsmask[2], bus_epoch;
     uint32_t chip_reset, clock_enable[2], boot_vector[4];
-    uint32_t trng[64], trng_state;
+    uint32_t trng[64], trng_state, rosc_state;
     uint32_t sha_ctrl, sha_sum[8];
     uint8_t sha_block[64];unsigned sha_count;
     uint32_t otp_lock[64], otp_bootdis, pow_bootdis;
     uint32_t pwrup[4], qmi[21], xip[8], io_qspi[8], pads_qspi[7];
     uint16_t qmi_rx[4];unsigned qmi_head,qmi_count;
+    uint32_t qmi_tx[4];unsigned qmi_tx_head,qmi_tx_count;
+    bool qmi_auto_active;
     uint32_t flash_address, flash_command, flash_index, flash_status;
+    uint8_t flash_program[256];
+    bool flash_program_dirty;
     uint32_t unbonded_pads[18], gpio_hi_out, gpio_hi_oe;
     bool rom_locking;
     uint32_t psm_wdsel;
@@ -100,43 +104,113 @@ static void sha_write(sim_t *s, uint32_t off, uint32_t value) {
         if (p->sha_count==64) {sim_sha256_block(p->sha_sum,p->sha_block);p->sha_count=0;p->sha_ctrl|=4;}
     }
 }
+static void flash_sync(sim_t *s,uint32_t address,size_t size) {
+    static const uint32_t aliases[]={0x10000000u,0x14000000u,0x1c000000u};
+    for(unsigned i=0;i<(s->rom_mode ? 3u : 1u);i++) {
+        uc_err err=uc_mem_write(s->cpu,aliases[i]+address,s->flash+address,size);
+        if(!err) err=uc_ctl_remove_cache(s->cpu,aliases[i]+address,aliases[i]+address+size);
+        if(err) {sim_fail(s,"RP2350 flash alias synchronization: %s",uc_strerror(err));return;}
+    }
+}
+static void flash_end(sim_t *s) {
+    struct rp2350_state *p=s->rp2350;unsigned command=p->flash_command;
+    if(command==2 && p->flash_program_dirty && (p->flash_status&2)) {
+        uint32_t at=p->flash_address&~255u;
+        memcpy(s->flash+at,p->flash_program,sizeof(p->flash_program));
+        flash_sync(s,at,sizeof(p->flash_program));
+    }
+    if((p->flash_status&2) && (command==0x20 || command==0x52 || command==0xd8 || command==0xc7 || command==0x60)) {
+        uint32_t size=command==0x20 ? 4096 : command==0x52 ? 32768 : command==0xd8 ? 65536 : s->target->caps.flash_size;
+        if(p->flash_index>=4 || command==0xc7 || command==0x60) {
+            uint32_t at=p->flash_address&~(size-1u);
+            if((uint64_t)at+size>s->target->caps.flash_size) sim_fail(s,"RP2350 flash erase outside Pico 2 flash");
+            else {memset(s->flash+at,255,size);flash_sync(s,at,size);}
+        }
+    }
+    if(command==1 || command==0x31 || command==2 || command==0x20 || command==0x52 || command==0xd8 || command==0xc7 || command==0x60)
+        p->flash_status&=~2u;
+    p->flash_index=p->flash_command=p->flash_address=0;
+    p->flash_program_dirty=false;
+}
 static uint8_t flash_byte(sim_t *s,uint8_t value,bool output) {
     struct rp2350_state *p=s->rp2350;
     if (!p->flash_index++) {
         p->flash_command=value;p->flash_address=0;
         if (value==6) p->flash_status|=2;
         if (value==4 || value==0x99) p->flash_status&=~2u;
-        if (value==0x20 || value==0x52 || value==0xd8 || value==0x02 || value==0xc7) sim_fail(s,"RP2350 flash programming/erase is outside Phase 7 boot");
+        if(value!=0 && value!=255 && value!=0xf5 && value!=0x66 && value!=0x99 && value!=6 && value!=4 && value!=5 && value!=0x35 &&
+           value!=0x9f && value!=0x4b && value!=1 && value!=0x31 && value!=2 && value!=0x20 && value!=0x52 &&
+           value!=0xd8 && value!=0xc7 && value!=0x60 && value!=3 && value!=0x0b && value!=0x5a)
+            sim_fail(s,"Unsupported RP2350 serial flash command 0x%02x",value);
         return 255;
     }
-    if (p->flash_command==5) return p->flash_status&255;
+    if (p->flash_command==5) return p->flash_status&254; /* immediate completion: WIP is clear */
     if (p->flash_command==0x35) return (p->flash_status>>8)&255;
     if (p->flash_command==0x9f) {const uint8_t id[3]={0xef,0x40,0x16};return id[(p->flash_index-2)%3];}
     if (p->flash_command==0x4b) return p->flash_index<=5 ? 255 : (uint8_t)(0x2350a2u>>(8*((p->flash_index-6)&3)));
     if (p->flash_command==1 && output && (p->flash_status&2)) {
         unsigned shift=8*(p->flash_index-2);
-        if (shift<16) p->flash_status=(p->flash_status&~(255u<<shift))|((uint32_t)value<<shift);
+        if ((shift==0 && (value&0xfc)) || (shift==8 && (value&~2u))) {
+            sim_fail(s,"RP2350 flash protection/status mode is unsupported");return 255;
+        }
+        if (shift<16) {uint32_t mask=shift ? 0xff00 : 0xfc;p->flash_status=(p->flash_status&~mask)|(((uint32_t)value<<shift)&mask);}
     }
-    if (p->flash_command==3 || p->flash_command==0x0b) {
+    if (p->flash_command==0x31 && output && (p->flash_status&2) && p->flash_index==2) {
+        if(value&~2u) {sim_fail(s,"RP2350 flash protection/status mode is unsupported");return 255;}
+        p->flash_status=(p->flash_status&255)|((uint32_t)value<<8);
+    }
+    if (p->flash_command==3 || p->flash_command==0x0b || p->flash_command==2 || p->flash_command==0x20 || p->flash_command==0x52 || p->flash_command==0xd8 || p->flash_command==0x5a) {
         if (p->flash_index<=4) {p->flash_address=(p->flash_address<<8)|value;return 255;}
+        if(p->flash_command==0x20 || p->flash_command==0x52 || p->flash_command==0xd8 || p->flash_command==0x5a) return 255;
         if (p->flash_command==0x0b && p->flash_index==5) return 255;
-        return s->flash[(p->flash_address++)&(s->target->caps.flash_size-1)];
+        uint32_t at=p->flash_command==2 ? (p->flash_address&~255u)|((p->flash_address+p->flash_index-5)&255) : p->flash_address++;
+        if(at>=s->target->caps.flash_size) {sim_fail(s,"RP2350 serial flash access outside Pico 2 flash");return 255;}
+        if(p->flash_command==2) {
+            if(output && (p->flash_status&2)) {
+                if(!p->flash_program_dirty) {
+                    memcpy(p->flash_program,s->flash+(at&~255u),sizeof(p->flash_program));
+                    p->flash_program_dirty=true;
+                }
+                p->flash_program[at&255]&=value;
+            }
+            return 255;
+        }
+        return s->flash[at];
     }
     return 255;
+}
+static void qmi_service(sim_t *s) {
+    struct rp2350_state *p=s->rp2350;
+    if((p->qmi[0]&0x41)==0x41 && p->qmi_tx_count && !p->qmi_auto_active) {
+        p->qmi_auto_active=true;p->flash_index=0;
+    }
+    while((p->qmi[0]&1) && p->qmi_tx_count) {
+        uint32_t value=p->qmi_tx[p->qmi_tx_head];
+        if(!(value&0x100000) && p->qmi_count==4) break;
+        p->qmi_tx_head=(p->qmi_tx_head+1)%4;p->qmi_tx_count--;
+        bool output=!(value&0x30000) || (value&0x80000);
+        uint16_t result=255;
+        if((p->qmi[0]&4) || p->qmi_auto_active) result=flash_byte(s,(uint8_t)value,output);
+        if(value&0x40000) {
+            uint16_t high=((p->qmi[0]&4) || p->qmi_auto_active) ? flash_byte(s,(uint8_t)(value>>8),output) : 255;
+            result|=high<<8;
+        }
+        if(!(value&0x100000)) p->qmi_rx[(p->qmi_head+p->qmi_count++)%4]=result;
+        if(s->reason==SIM_FAULT) return;
+    }
+    if(p->qmi_auto_active && !p->qmi_tx_count) {flash_end(s);p->qmi_auto_active=false;}
 }
 static void qmi_write(sim_t *s,uint32_t off,uint32_t value,unsigned alias) {
     struct rp2350_state *p=s->rp2350;
     if (!off) {
-        uint32_t before=p->qmi[0],next=atomic_value(before,value,alias)&0xffc0000du;
-        if ((before^next)&4) p->flash_index=0;
+        uint32_t before=p->qmi[0],next=atomic_value(before,value,alias)&0xffc000cdu;
+        if(p->qmi_auto_active && !(next&1)) {flash_end(s);p->qmi_auto_active=false;}
+        if((before&4) && !(next&4)) flash_end(s);
+        else if(!(before&4) && (next&4)) p->flash_index=0;
         p->qmi[0]=next;
     } else if (off==4) {
-        uint16_t result=flash_byte(s,(uint8_t)value,(value&0x80000)!=0);
-        if (value&0x40000) result=(uint16_t)(result<<8)|flash_byte(s,(uint8_t)(value>>8),(value&0x80000)!=0);
-        if (!(value&0x100000)) {
-            if (p->qmi_count==4) {sim_fail(s,"RP2350 QMI direct RX FIFO overflow");return;}
-            p->qmi_rx[(p->qmi_head+p->qmi_count++)%4]=result;
-        }
+        if(p->qmi_tx_count==4) return; /* writes to a full hardware FIFO are ignored */
+        p->qmi_tx[(p->qmi_tx_head+p->qmi_tx_count++)%4]=value&0x1fffff;
     } else if (off>=12 && off<=0x50) {
         uint32_t next=atomic_value(p->qmi[off/4],value,alias);
         if(off>=0x34 && next!=0x04000000u+(((off-0x34)/4&3)*1024)) {
@@ -144,6 +218,7 @@ static void qmi_write(sim_t *s,uint32_t off,uint32_t value,unsigned alias) {
         }
         p->qmi[off/4]=next;
     }
+    if(off!=4 || !(p->qmi[0]&0xc0)) qmi_service(s);
 }
 
 uint32_t sim_rp2350_bus_epoch(sim_t *s) { return s->rp2350->bus_epoch; }
@@ -249,6 +324,15 @@ static uint32_t qspi_sample(sim_t *s) {
         if (override(input,(ctrl>>16)&3)) result|=bit;
     }
     return result;
+}
+static uint32_t qspi_status(sim_t *s,unsigned index) {
+    if(index<2) return 0; /* USB pins have no attached PHY in this profile. */
+    struct rp2350_state *p=s->rp2350;unsigned pin=index-2;
+    uint32_t ctrl=p->io_qspi[index],bit=1u<<(26+pin),function=ctrl&31;
+    uint32_t out=function==5 ? !!(p->gpio_hi_out&bit) : function==0 && pin==1 ? !(p->qmi[0]&4) : 0;
+    uint32_t oe=function==5 ? !!(p->gpio_hi_oe&bit) : function==0 && pin<2;
+    out=override(out,(ctrl>>12)&3);oe=override(oe,(ctrl>>14)&3);
+    return (out<<9)|(oe<<13)|((!!(qspi_sample(s)&bit))<<17);
 }
 
 static uint32_t gpio_io_oe(sim_t *s, unsigned pin) {
@@ -484,7 +568,7 @@ int sim_rp2350_reset(sim_t *s) {
     memset(s->adc_input, 0, sizeof(s->adc_input));
     memset(s->rp2350, 0, sizeof(*s->rp2350));
     s->rp2350->access_lock=4;access_reset(s->rp2350);
-    s->rp2350->sha_ctrl=0x1206;s->rp2350->trng_state=0x2350a2;
+    s->rp2350->sha_ctrl=0x1206;s->rp2350->trng_state=0x2350a2;s->rp2350->rosc_state=0x31415926;
     s->rp2350->trng[0]=15;s->rp2350->trng[12]=65535;
     s->rp2350->qmi[0]=0x1800000;s->rp2350->xip[0]=0x83;
     for (unsigned cs=0;cs<2;cs++) {
@@ -626,10 +710,18 @@ uint32_t sim_rp2350_read(sim_t *s, uint32_t a, bool peek, bool *available) {
     struct rp2350_state *p = s->rp2350;
     uint32_t base = a & ~0x7fffu, off = a & 0xfffu;
     *available = true;
+    if(base==0x400e8000u && off==0x1c) {
+        uint32_t value=p->rosc_state;
+        if(!peek) {value^=value<<13;value^=value>>17;value^=value<<5;p->rosc_state=value;}
+        return value&1;
+    }
     if(!gpio_register_allowed(s,a,base,off,peek)) return 0;
     if (base==PAD_BASE && off>=0x7c && off<=0xc0) return p->unbonded_pads[(off-0x7c)/4];
     if (base==0x400d0000u) {
-        if (!off) return p->qmi[0]|0x800u|(p->qmi_count<<18)|(p->qmi_count==4 ? 0x20000 : 0)|(p->qmi_count ? 0 : 0x10000);
+        if(!peek) qmi_service(s);
+        if (!off) return p->qmi[0]|(p->qmi_tx_count ? 0 : 0x800u)|(p->qmi_tx_count<<12)|
+            (p->qmi_tx_count==4 ? 0x400 : 0)|(p->qmi_tx_count && (p->qmi[0]&1) ? 2 : 0)|
+            (p->qmi_count<<18)|(p->qmi_count==4 ? 0x20000 : 0)|(p->qmi_count ? 0 : 0x10000);
         if (off==4) return 0;
         if (off==8) {if (!p->qmi_count) return 0;uint32_t value=p->qmi_rx[p->qmi_head];if(!peek){p->qmi_head=(p->qmi_head+1)%4;p->qmi_count--;}return value;}
         if (off>=12 && off<=0x50) return p->qmi[off/4];
@@ -638,7 +730,7 @@ uint32_t sim_rp2350_read(sim_t *s, uint32_t a, bool peek, bool *available) {
         if (off==8) return 2;
         if (off<32) return p->xip[off/4];
     }
-    if (base==0x40030000u && off<64) return off&4 ? p->io_qspi[off/8] : 0;
+    if (base==0x40030000u && off<64) return off&4 ? p->io_qspi[off/8] : qspi_status(s,off/8);
     if (base==0x40040000u && off<=24) return p->pads_qspi[off/4];
     if (base==0x40120000u) {
         if (off<0x100) return p->otp_lock[off/4];
@@ -1337,7 +1429,7 @@ uc_err sim_rp2350_map(sim_t *s) {
         SPI0_BASE, SPI0_BASE + 0x8000, PWM_BASE, ADC_BASE, WATCHDOG_BASE, POWMAN_BASE, PSM_BASE,
         0x50000000u, 0x50200000u, 0x50300000u, 0x50400000u, 0xe002e000u, 0x40060000u,
         0x400f0000u,0x400f8000u,0x40120000u,0x40130000u,0x40138000u,
-        0x400d0000u,0x400c8000u,0x40030000u,0x40040000u,0xd0020000u};
+        0x400d0000u,0x400c8000u,0x40030000u,0x40040000u,0xd0020000u,0x400e8000u};
     unsigned region_count = sizeof(bases) / sizeof(bases[0]);
     for (unsigned i = 0; i < region_count && !error; i++) {
         region_t *region = &s->rp2350->regions[i];

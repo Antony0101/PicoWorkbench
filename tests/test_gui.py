@@ -44,6 +44,27 @@ def menu_action(menu, text):
     return next(action for action in menu.actions() if action.text() == text)
 
 
+def test_micropython_file_menu_selects_board_firmware(app):
+    from rp2040_sim.images import bootrom
+    try:
+        for board in ('pico','pico2'):bootrom(board=board)
+    except RuntimeError:
+        pytest.skip('Prepare the official B2 and A2 ROMs for MicroPython menu checks')
+    window=Window()
+    try:
+        wait_for(app,lambda:window.state is not None)
+        menu=window.main_menu.actions()[0].menu()
+        menu=menu_action(menu,'Examples').menu()
+        for board,label in [('pico2','New Pico 2 MicroPython project'),('pico','New MicroPython project')]:
+            menu_action(menu,label).trigger()
+            wait_for(app,lambda:not window.busy and window.project.board==board)
+            assert window.project.builtin=='micropython' and window.state.loaded
+            assert window.project.startup=='rom'
+            assert ('PICO 2' in window.brand.text())==(board=='pico2')
+    finally:
+        window._closing=True;window.close();app.processEvents()
+
+
 def test_gui_context_clicks_do_not_wire_or_press_buttons(app):
     window = Window()
     try:
@@ -310,17 +331,18 @@ def test_gui_rom_boot_and_flash_demo(app):
         app.processEvents()
 
 
-def test_gui_micropython_editor_execution_and_interrupt(app):
+@pytest.mark.parametrize('board', ['pico', 'pico2'])
+def test_gui_micropython_editor_execution_and_interrupt(app, board):
     from rp2040_sim.images import bootrom
     try:
-        bootrom()
+        bootrom(board=board)
     except RuntimeError:
         pytest.skip('Official B2 ROM not prepared')
     window = Window()
     try:
         window.show()
         wait_for(app, lambda: window.state is not None)
-        window.new_micropython()
+        window.new_micropython(board)
         wait_for(app, lambda: window.project.builtin == 'micropython' and not window.busy)
         window.editor.setPlainText('from machine import Pin\nPin(25, Pin.OUT).value(1)\nprint("GUI Python executed")\n')
         window.build_source()

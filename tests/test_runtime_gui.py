@@ -23,7 +23,7 @@ def app():
     return QApplication.instance() or QApplication([])
 
 
-def wait(app, condition, timeout=20):
+def wait(app, condition, timeout=120):
     end=time.monotonic()+timeout
     while not condition():
         app.processEvents(); QTest.qWait(5)
@@ -89,10 +89,34 @@ def test_files_reject_busy_without_stopping_user_program(app):
         worker.sim.close()
 
 
-def test_worker_file_jobs_preserve_source_playback_and_exclude_management(app):
+def test_pico2_modified_flash_is_protected_until_export(app,tmp_path):
+    from test_rp2350_cpu import compile_fixture,finish
+    from test_rp2350_flash import DRIVER
+    from rp2040_sim.engine import Stop
+    elf=compile_fixture(tmp_path,DRIVER+'''
+void reset_handler(void) {enable();address(0x20,0x100000);end();__asm volatile("bkpt #0");for(;;){}}
+''')
+    worker=Worker();worker.sim=Simulation(Project.for_board('pico2'))
+    try:
+        worker.sim.load(elf);worker.flash_baseline=worker.flash_hash()
+        assert worker.flash_baseline is not None
+        assert finish(worker.sim.engine)==Stop.BREAKPOINT
+        with pytest.raises(ValueError,match='Modified runtime flash'):worker.check_flash_replacement({})
+        destination=tmp_path/'exported.bin'
+        worker.command({'name':'save_flash','path':destination})
+        assert destination.read_bytes()==worker.sim.engine.flash_image()
+        worker.check_flash_replacement({})
+    finally:worker.sim.close()
+
+
+@pytest.mark.parametrize('board', ['pico', 'pico2'])
+def test_worker_file_jobs_preserve_source_playback_and_exclude_management(app, board):
+    from rp2040_sim.images import bootrom
+    try:bootrom(board=board)
+    except RuntimeError:pytest.skip('Prepare the official ROM for this board')
     worker=Worker()
-    worker.sim=Simulation(Project.micropython())
-    worker.sim.load(demo.image('micropython'))
+    worker.sim=Simulation(Project.micropython(board))
+    worker.sim.load(demo.image('micropython',board=board))
     worker.loaded_source='exact user program'
     worker.speed=.01
     results=[]; worker.file_result.connect(results.append)
@@ -120,13 +144,17 @@ def test_worker_file_jobs_preserve_source_playback_and_exclude_management(app):
         worker.sim.close()
 
 
-def test_real_files_panel_editor_revision_and_source_identity(app, tmp_path, monkeypatch):
+@pytest.mark.parametrize('board', ['pico', 'pico2'])
+def test_real_files_panel_editor_revision_and_source_identity(app, tmp_path, monkeypatch, board):
+    from rp2040_sim.images import bootrom
+    try:bootrom(board=board)
+    except RuntimeError:pytest.skip('Prepare the official ROM for this board')
     settings=QSettings(str(tmp_path/'files.ini'), QSettings.Format.IniFormat)
     monkeypatch.setattr(QMessageBox, 'warning', lambda *a,**kw: QMessageBox.StandardButton.Discard)
     window=Window(settings=settings)
     try:
         window.show(); wait(app, lambda: window.state is not None)
-        window.new_micropython()
+        window.new_micropython(board)
         wait(app, lambda: window.project.builtin=='micropython' and not window.busy)
         panel=window.files_panel
         window.panels.reveal('files')

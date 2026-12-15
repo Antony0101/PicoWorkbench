@@ -251,6 +251,8 @@ int sim_peek_memory(sim_t *s, uint32_t address, uint8_t *out, size_t length) {
     if (sim_require_execution(s, "Memory inspection")) return -1;
     if (in_region(address, length, FLASH_BASE, s->target->caps.flash_size) || in_region(address, length, RAM_BASE, s->target->caps.ram_size) ||
         ((s->sdk_mode || s->rom_mode) && in_region(address, length, 0, s->rom_mode && sim_is_rp2350(s) ? 0x8000 : 0x4000)) ||
+        (s->rom_mode && sim_is_rp2350(s) && (in_region(address,length,0x14000000u,s->target->caps.flash_size) ||
+                                                          in_region(address,length,0x1c000000u,s->target->caps.flash_size))) ||
         (s->rom_mode && sim_is_rp2350(s) && in_region(address, length, 0x50100000u, 0x1000)))
         return uc_mem_read(s->cpu, address, out, length) == UC_ERR_OK ? 0 : -1;
     if (length != 4 || (address & 3)) return -1;

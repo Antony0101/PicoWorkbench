@@ -15,7 +15,9 @@ both cores. [Secure user mode/SVC](rp2350-phase7-unprivileged.md) adds user MPU
 permissions and precise PPB BusFaults. [Phase 7](rp2350-phase7.md) adds SAU,
 bounded Secure/Non-secure execution, ACCESSCTRL and ordinary Arm Secure PICOBIN/UF2
 boot through the pinned A2 ROM. Non-secure FP sharing, authenticated boot, OTP
-provisioning and Pico 2 MicroPython remain excluded. See [PIO/DMA](rp2350-phase5.md)
+provisioning remain excluded. [Phase 8](rp2350-phase8.md) supplies a separate
+Pico 2 Arm UART MicroPython profile with GPIO/ADC/time, upload/interrupt and
+persistent files; USB and Python threads are disabled. See [PIO/DMA](rp2350-phase5.md)
 and [both Arm cores](rp2350-phase6.md). Physical peripheral counts in capabilities are
 not implementation claims; unavailable inspectors do not decode fabricated
 state. See the [Pico 2 support table](rp2350-phase2.md).

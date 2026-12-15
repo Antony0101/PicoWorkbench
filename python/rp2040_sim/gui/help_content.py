@@ -13,7 +13,7 @@ WORKSPACES = {
         'Edit the current C or MicroPython source in this view. Editing does not change the program already running in the simulator.\n\n'
         'For C, F7 builds and loads the editor source. You need ARM GCC for edited C; SDK sources also need the Pico SDK tools. '
         'Bundled C examples can run without a compiler. Imported CMake projects build their saved source files and selected target.\n\n'
-        'For MicroPython, F7 uploads and runs the source through the simulated UART REPL. It requires the prepared B2 ROM and the supported MicroPython firmware. '
+        'For MicroPython, F7 uploads and runs the source through the simulated UART REPL. Pico requires the B2 ROM; Pico 2 requires the A2 ROM and its separate Arm UART firmware. USB and Python threads are disabled in the Pico 2 profile. '
         'Use Runner → Serial for printed output and Python errors.\n\n'
         'Startup chooses the contract required by the C source. Direct-load code supplies vectors and reset_handler(); SDK/ROM code normally supplies main(). '
         'Changing Startup does not rewrite your program.\n\n'

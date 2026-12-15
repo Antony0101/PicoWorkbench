@@ -125,14 +125,20 @@ def save_folder(project, folder, source_text):
                     bootrom(content,target=target)
             files[relative] = content
             setattr(saved, key, str(folder / relative))
-        elif key == 'firmware' and not project.sdk_project and target.board == 'pico':
+        elif key == 'firmware' and not project.sdk_project and (target.board == 'pico' or project.builtin == 'micropython'):
             relative = Path('firmware.uf2' if project.builtin == 'micropython' else 'firmware.elf')
-            files[relative] = demo.image(project.builtin)
+            files[relative] = demo.image(project.builtin, target=target)
             saved.firmware = str(folder / relative)
         elif key == 'linker' and not project.sdk_project and project.build_mode == 'direct':
             files[Path('direct.ld')] = starter_linker(target).encode('utf-8')
             saved.linker = str(folder / 'direct.ld')
     saved.folder_project = True
+    if project.builtin == 'micropython' and saved.firmware:
+        relative = Path(saved.firmware).relative_to(folder)
+        metadata = demo.provenance(board=target.board)
+        import hashlib
+        if hashlib.sha256(files[relative]).hexdigest() == metadata['uf2_sha256']:
+            files[Path(str(relative)+'.provenance.json')] = (json.dumps(metadata, indent=2)+'\n').encode()
     path = folder / 'circuit.json'
     document = saved._document(path)
     files[Path('circuit.json')] = (json.dumps(document, indent=2) + '\n').encode('utf-8')

@@ -75,7 +75,8 @@ class Workflow:
         if self._loading_document:
             return
         dirty = self.document_dirty
-        self.setWindowTitle(f'{self.project.name}{" *" if dirty else ""} — RP2040 Lab')
+        self.setWindowTitle(f'{self.project.name}{" *" if dirty else ""} — PicoWorkbench')
+        self.brand.setText('PICO 2 LAB' if self.project.board == 'pico2' else 'RP2040 LAB')
         self.panels.update_titles()
         self.project_label.setText(self.project.name + (' *' if dirty else ''))
         self.project_label.setToolTip(str(self.project.path or 'Project has not been saved'))
@@ -91,6 +92,11 @@ class Workflow:
                     f'Functional CPU clock: {self.project.clock_hz:,} Hz')
         if self.project.sdk_project:
             overview += f'\nPico SDK project: {self.project.resolve(self.project.sdk_project.root)}'
+        if self.project.builtin == 'micropython':
+            metadata=demo.provenance(board=self.project.board)
+            overview += f'\nMicroPython {metadata["version"]} · UART REPL\nRuntime UF2 SHA256: {metadata["uf2_sha256"]}'
+            if self.project.board == 'pico2':
+                overview += '\nA2 ROM · Arm Secure · USB/threads disabled\n3 MiB persistent filesystem; Export flash to preserve device files'
         self.project_details.setPlainText(overview)
         self.clock_spin.setMaximum(self.project.target.max_clock_hz)
         python = self.project.builtin == 'micropython'
@@ -442,7 +448,7 @@ class Workflow:
     def replace_document(self, project, text=None, *, mark_dirty=False):
         if self.busy or self.build_thread is not None or not self.confirm_unsaved():
             return
-        text = text if text is not None else project.source_text if project.source_text is not None else demo.source(project.builtin) if project.builtin else ''
+        text = text if text is not None else project.source_text if project.source_text is not None else demo.source(project.builtin, target=project.target) if project.builtin else ''
         def replace():
             def loaded(ok):
                 if not ok:
@@ -510,7 +516,12 @@ class Workflow:
         text = self.editor.toPlainText()
         # Retain authored source; replace untouched bundled starters with a
         # matching starter so their MMIO addresses never silently cross chips.
-        if self.project.builtin and text == demo.source(self.project.builtin):
+        if self.project.builtin == 'micropython':
+            candidate.builtin = 'micropython'
+            candidate.startup = 'rom'
+            if text == demo.source('micropython', target=self.project.target):
+                text = demo.source('micropython', target=target)
+        elif self.project.builtin and text == demo.source(self.project.builtin, target=self.project.target):
             text = starter_source(target)
         candidate.source_text = text
         self.replace_document(candidate, text, mark_dirty=True)
@@ -521,11 +532,11 @@ class Workflow:
     def new_sdk(self, name='sdk_blink'): self.replace_document(Project.sdk_blink() if name == 'sdk_blink' else Project.sdk_uart())
 
     def rom_project(self, project):
-        project.bootrom = str(self.project.resolve(self.project.bootrom)) if self.project.bootrom else ''
+        project.bootrom = str(self.project.resolve(self.project.bootrom)) if self.project.bootrom and project.target == self.project.target else ''
         self.replace_document(project)
 
     def new_rom(self, flash_test=False): self.rom_project(Project.rom_flash() if flash_test else Project.rom_blink())
-    def new_micropython(self): self.rom_project(Project.micropython())
+    def new_micropython(self, board='pico'): self.rom_project(Project.micropython(board))
 
     def new_dashboard(self, python=False):
         project = Project.dashboard(python)
@@ -559,7 +570,7 @@ class Workflow:
             if project.folder_project and project.source:
                 text = project.resolve(project.source).read_text()
             else:
-                text = project.source_text if project.source_text is not None else project.resolve(project.source).read_text() if project.source and project.resolve(project.source).is_file() else '' if project.sdk_project else demo.source(project.builtin)
+                text = project.source_text if project.source_text is not None else project.resolve(project.source).read_text() if project.source and project.resolve(project.source).is_file() else '' if project.sdk_project else demo.source(project.builtin, target=project.target)
             self.replace_document(project, text)
         except (OSError, ValueError) as error:
             self.error(str(error))

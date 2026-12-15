@@ -1,5 +1,8 @@
 # MicroPython 1.26.1 UART profile
 
+This page describes the RP2040/B2 profile. Pico 2 has a separate Arm firmware,
+A2 ROM and 4 MiB flash contract; see [the Pico 2 profile](rp2350-phase8.md).
+
 The packaged MicroPython firmware uses the unmodified RP2 port from **1.26.1**
 with the board configuration in `firmware/micropython`. It boots through the real
 B2 ROM and boot2, formats/mounts its LittleFS filesystem, and exposes a UART0

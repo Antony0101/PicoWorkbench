@@ -150,9 +150,12 @@ class Project:
         return cls(name="B2 ROM + SDK flash erase/program", builtin="sdk_flash", startup="rom")
 
     @classmethod
-    def micropython(cls):
+    def micropython(cls, board='pico'):
         project = cls.rom_blink()
-        project.name = 'MicroPython 1.26.1 · UART REPL'
+        target = get_target(board)
+        project.board = target.board
+        project.arm_profile = target.arm_profile
+        project.name = f'{target.display_name} MicroPython 1.26.1 · UART REPL'
         project.builtin = 'micropython'
         project.clock_hz = 10_000_000
         project.components[0].label = 'Python GPIO25 output'
@@ -202,7 +205,9 @@ class Project:
             raise ValueError('Build startup must be direct, sdk or rom')
         if self.builtin == 'micropython' and self.build_startup not in (None, 'rom'):
             raise ValueError('The MicroPython profile requires ROM boot')
-        if target.board != "pico" and self.builtin:
+        if self.builtin == 'micropython' and self.startup != 'rom':
+            raise ValueError('The MicroPython profile requires ROM boot')
+        if target.board != "pico" and self.builtin not in ('', 'micropython'):
             raise ValueError("Pico 2 has no bundled firmware; select target-specific source or firmware")
         if self.builtin not in NAMES and not (target.board == "pico2" and self.builtin == ""):
             raise ValueError("Unknown bundled firmware")

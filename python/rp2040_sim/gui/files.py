@@ -15,6 +15,7 @@ from .help import ask_text, help_button, set_help
 FILES_HELP = (
     'Manage files inside the simulated Pico’s MicroPython flash filesystem. These are device files, separate from files in your host project folder. '
     'The panel is available in MicroPython projects and requires an idle, confirmed REPL prompt and an applied circuit.\n\n'
+    'Pico uses the B2 ROM and 2 MiB flash; Pico 2 uses the A2 ROM, a separate Arm UART firmware and 4 MiB flash with a 3 MiB filesystem. USB and Python threads are disabled on Pico 2.\n\n'
     'Click Boot/connect to REPL. If a Python program or saved main.py is running, use Interrupt Python explicitly first; pausing CPU execution alone does not make the interpreter idle. '
     'The panel does not automatically interrupt your program.\n\n'
     'Open Python copies a device .py file into the editor; Save to Pico writes the editor to a device path. Upload and Download transfer arbitrary files. '

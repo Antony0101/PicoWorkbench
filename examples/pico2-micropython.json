@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Raspberry Pi Pico 2 MicroPython 1.26.1 \u00b7 UART REPL",
+  "builtin": "micropython",
+  "source_text": null,
+  "clock_hz": 10000000,
+  "startup": "rom",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "Python GPIO25 output",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "GPIO25 Python waveform",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

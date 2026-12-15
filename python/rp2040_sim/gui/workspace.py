@@ -384,6 +384,7 @@ class Workspace:
                     ('Pico 2 SDK blink · build required', lambda: self.replace_document(Project.pico2_sdk())),
                     ('Pico 2 SDK UART · build required', lambda: self.replace_document(Project.pico2_sdk(uart=True))),
                     ('MicroPython · UART REPL', self.new_micropython),
+                    ('Pico 2 MicroPython · Arm UART REPL', lambda: self.new_micropython('pico2')),
                     ('C OLED + plotter dashboard', lambda: self.new_dashboard()),
                     ('MicroPython OLED + plotter dashboard', lambda: self.new_dashboard(True)),
                     ('Peripheral workbench', self.new_workbench), ('PIO blink', self.new_pio_blink),
@@ -395,7 +396,8 @@ class Workspace:
         example_help = ('Choose a starter circuit and source program. C blink, buses, PIO, DMA and two-core demos include compiled firmware, so they can run without a compiler.\n\n'
                         'Pico 2 Arm creates a direct-load C project. Press F7 to build with ARM GCC, then F5 to run its GPIO25/timer/UART starter. '
                         'Pico 2 SDK examples use the SDK 2.2.0 shortcut with upstream GPIO and VFP/DCP math defaults. SDK setup and ARM GCC are required. '
-                        'Both Arm cores, PIO, DMA, common peripherals, SAU/MPU protection and ordinary A2 flash boot are available. Pico 2 MicroPython remains a later milestone.\n\n'
+                        'Both Arm cores, PIO, DMA, common peripherals, SAU/MPU protection and ordinary A2 flash boot are available. '
+                        'Pico 2 MicroPython includes a separate Arm UART firmware with GPIO, ADC, time and persistent files; prepare the A2 ROM first. USB and Python threads are disabled.\n\n'
                         'Pico ROM projects need B2; Pico 2 ROM projects need A2. Editing C requires ARM GCC; SDK C builds also need the SDK tools.\n\n'
                         'Opening a starter replaces the current project after the normal save and modified-flash checks. '
                         'Open starts the selected example; Cancel keeps your current work. Ctrl+S saves the new project in a folder.')

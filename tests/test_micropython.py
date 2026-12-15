@@ -13,14 +13,15 @@ from rp2040_sim.project import Project
 from rp2040_sim.repl import PythonTransfer
 
 
-@pytest.fixture
-def simulation():
+@pytest.fixture(params=['pico', 'pico2'])
+def simulation(request):
+    board=request.param
     try:
-        bootrom()
+        bootrom(board=board)
     except RuntimeError:
         pytest.skip('Prepare the official B2 ROM for MicroPython execution')
-    sim = Simulation(Project.micropython())
-    sim.load(demo.image('micropython'))
+    sim = Simulation(Project.micropython(board))
+    sim.load(demo.image('micropython', board=board))
     try:
         yield sim
     finally:
@@ -119,7 +120,7 @@ def test_large_upload_and_recorded_replay(simulation, tmp_path):
     end = simulation.engine.snapshot().time_ns
     path = tmp_path / 'inputs.json'
     simulation.export_recording(path)
-    assert simulation.replay(path, end) == events
+    assert simulation.replay(path, end, budget=97 if simulation.project.board=='pico2' else 10000) == events
 
 
 @pytest.mark.parametrize('source', ['', 'x' * 32769, '\x00', '\x04'])
@@ -137,8 +138,8 @@ def test_micropython_asset_provenance():
 
 def test_cli_python_script_and_saved_flash(simulation, tmp_path, capsys):
     script = tmp_path / 'script.py'; script.write_text('print("CLI Python", 6*7)\n')
-    project = tmp_path / 'mp.json'; Project.micropython().save(project)
+    project = tmp_path / 'mp.json'; Project.micropython(simulation.project.board).save(project)
     output = tmp_path / 'flash.bin'
     assert main(['run', '--project', str(project), '--script', str(script), '--duration-ms', '1000', '--save-flash', str(output)]) == 0
     assert 'CLI Python 42' in capsys.readouterr().out
-    assert output.stat().st_size == 2 * 1024 * 1024
+    assert output.stat().st_size == simulation.project.target.flash_size

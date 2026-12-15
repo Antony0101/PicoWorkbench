@@ -1,7 +1,8 @@
 # RP2350 Arm emulation implementation plan
 
-Status: Phases 0–7 delivered for their documented functional profiles,
-2026-12-15. Phase 8 Pico 2 UART MicroPython/release acceptance remains open.
+Status: Phases 0–8 delivered for their documented functional Arm profiles,
+2026-12-15. The separate Pico 2 UART MicroPython profile and release acceptance
+are recorded in [Phase 8](../docs/rp2350-phase8.md).
 
 Add an RP2350 Arm Cortex-M33 target alongside the existing RP2040 simulator.
 Start with Raspberry Pi Pico 2 and RP2350A, deliver a small direct-load C preview,
@@ -376,15 +377,15 @@ See the [validation record](../docs/benchmarks/rp2350-phase7-linux.json).
 
 ### Phase 8 MicroPython and release acceptance
 
-- [ ] Build a separate pinned Pico 2 Arm MicroPython UART profile with USB
+- [x] Build a separate pinned Pico 2 Arm MicroPython UART profile with USB
   disabled. Do not reuse the RP2040 UF2, ROM hash or provenance file.
-- [ ] Validate heap/RAM bounds, REPL upload/interrupt, GPIO/sleep, ADC, clocks,
+- [x] Validate heap/RAM bounds, REPL upload/interrupt, GPIO/sleep, ADC, clocks,
   required RTC/power paths, flash programming and filesystem persistence.
-- [ ] Update dynamic board/capability labels and contextual help across Circuit,
+- [x] Update dynamic board/capability labels and contextual help across Circuit,
   Code, Runner and Info. Preserve shortcuts and detached tools.
-- [ ] Publish a measured per-workload/per-startup compatibility table and
+- [x] Publish a measured per-workload/per-startup compatibility table and
   source/binary/toolchain provenance for all bundled Pico 2 assets.
-- [ ] Validate native CMake and CFFI builds, sanitizers where applicable,
+- [x] Validate native CMake and CFFI builds, sanitizers where applicable,
   installed-wheel CLI/GUI, source packages and separate-target replay.
 
 **Gate:** the exact UART MicroPython profile and selected C workloads pass their
@@ -427,7 +428,8 @@ and peripheral results against it. Retain the stated functional timing limit.
 
 ## First implementation slice
 
-Phases 0–7 are delivered for the documented Arm direct/SDK/ROM C profiles.
+Phases 0–8 are delivered for the documented Arm direct/SDK/ROM C profiles and
+the separate Pico 2 UART MicroPython profile.
 [Phase 5](../docs/rp2350-phase5.md) adds PIO v1, all three blocks and sixteen
 DMA channels with four IRQ outputs. [Phase 6](../docs/rp2350-phase6.md) adds both
 M33 cores, native FIFO/doorbell IRQs, spinlocks and reset/relaunch. Functional
@@ -435,8 +437,10 @@ serialized timing and each milestone's execution contract remain explicit.
 Phase 7 has delivered the [Secure MPU first step](../docs/rp2350-phase7-mpu.md)
 and [Secure user mode/SVC](../docs/rp2350-phase7-unprivileged.md).
 [The completed Phase 7 profile](../docs/rp2350-phase7.md) adds SAU/security
-transitions, ACCESSCTRL and ordinary authentic A2 flash boot. Pico 2 UART
-MicroPython and release acceptance are Phase 8.
+transitions, ACCESSCTRL and ordinary authentic A2 flash boot.
+[Phase 8](../docs/rp2350-phase8.md) completes Pico 2 UART MicroPython, persistent
+files, target-aware desktop integration and release acceptance. Each phase's
+stated exclusions remain; this does not imply arbitrary firmware compatibility.
 
 ## Primary references
 

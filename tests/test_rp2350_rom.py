@@ -65,7 +65,8 @@ def sdk_image(tmp_path_factory):
 def test_real_rom_runs_rebuilt_sdk_user_mode_svc_and_mpu_example(rom,sdk_image):
     manifest=BuildManifest.load(sdk_image,board='pico2',startup='rom',rom_sha256=ROM_SHA256)
     assert manifest is not None and manifest.sdk_profile=='rp2350-rom-a2-v1' and manifest.current()
-    assert manifest.model_version==13
+    from rp2040_sim.targets import get_target
+    assert manifest.model_version==get_target('pico2').model_version
     expected=b'User MPU: SVC=2 faults=1 CFSR=00000082 value=55667788\r\n'
     outcomes=[]
     for budget in (1,97,4096):

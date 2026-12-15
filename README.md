@@ -35,7 +35,11 @@ MemManage recovery with direct/SDK examples. [Secure user mode and SVC](docs/rp2
 add Thread privilege, user MPU permissions and PPB BusFault recovery.
 [Phase 7](docs/rp2350-phase7.md) adds SAU, Secure/Non-secure calls, ACCESSCTRL,
 validated Arm Secure UF2 and ordinary flash boot through the real A2 ROM.
-Pico 2 MicroPython remains Phase 8. The [direct C preview](docs/rp2350-phase2.md) needs ARM GCC only.
+[Phase 8](docs/rp2350-phase8.md) adds a separate Pico 2 Arm MicroPython UART
+profile with script upload/interrupt, ADC/RTC and persistent flash files. Prepare
+the A2 ROM, then choose **File → Examples → New Pico 2 MicroPython project** or open
+`examples/pico2-micropython.json`. USB and Python threads are disabled in this
+profile. The [direct C preview](docs/rp2350-phase2.md) needs ARM GCC only.
 
 PIO, DMA and two-core examples are included. Core-0 B2 ROM boot is supported
 following a separate ROM preparation step. USB/BOOTSEL transfers, an analog circuit

@@ -264,8 +264,10 @@ class Worker(QObject):
                 return
             if self.sim is None:
                 raise RuntimeError("Simulation engine is not initialized")
-            if self.sim.project.target.native_id == 1 and name in ('python','interrupt_python','files_connect','files'):
-                raise RuntimeError('This operation is unavailable in the RP2350 direct-load preview')
+            if name in ('python','interrupt_python','files_connect','files') and self.sim.project.builtin != 'micropython':
+                raise RuntimeError('Load MicroPython UART firmware in a MicroPython project before using the REPL')
+            if name in ('python','interrupt_python','files_connect','files') and not self.sim.engine.snapshot().loaded:
+                raise RuntimeError('Load MicroPython UART firmware before using the REPL')
             if name in ('run','run_instructions','step') and not self.sim.engine.snapshot().loaded:
                 raise RuntimeError('Build or load firmware before execution')
             if name in ('run', 'run_instructions', 'step', 'reset', 'load', 'button', 'uart',
@@ -352,12 +354,12 @@ class Worker(QObject):
                         image = self.sim.image
                 else:
                     self.check_flash_replacement(message)
-                    if project.target.native_id == 1 and not project.firmware:
+                    if project.target.native_id == 1 and not project.firmware and project.builtin != 'micropython':
                         image = None
                     elif project.sdk_project:
                         image = project.resolve(project.firmware) if project.firmware and project.resolve(project.firmware).is_file() else None
                     else:
-                        image = project.resolve(project.firmware) if project.firmware else demo.image(project.builtin)
+                        image = project.resolve(project.firmware) if project.firmware else demo.image(project.builtin, target=project.target)
                 self.replace_simulation(project, image)
                 if not preserve:
                     from ..sdk_projects import BuildManifest
@@ -480,7 +482,7 @@ class Worker(QObject):
                 self.acknowledged.emit({'request': message['request'], 'ok': False, 'error': str(error)})
 
     def flash_hash(self):
-        if self.sim.project.target.native_id == 1:
+        if not self.sim.image:
             return None
         return hashlib.sha256(self.sim.engine.flash_image()).digest()
 

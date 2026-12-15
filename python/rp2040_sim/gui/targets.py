@@ -38,7 +38,8 @@ def choose_target(parent, title, board='pico'):
                  'Pico 2 supports both Arm Secure cores in direct-load C and a configured SDK 2.2.0 startup shortcut with GPIO, UART, timers, I²C, SPI, PWM, ADC, PIO and DMA. FIFO/doorbell interrupts, spinlocks and core-1 launch/reset are supported. Watchdog ELF restart and POWMAN time/alarm handling are available. '
                  'The SDK profile uses upstream GPIO coprocessor and VFP/DCP math defaults. '
                  'SAU, Secure/Non-secure calls and access control are available. Ordinary Arm Secure flash images can boot through the locally prepared A2 ROM. '
-                 'Authenticated boot, OTP provisioning and MicroPython remain unavailable.')
+                 'The separate Pico 2 MicroPython UART profile supports script upload, interrupt and persistent device files through the A2 ROM. USB and Python threads are disabled. '
+                 'Authenticated boot and OTP provisioning remain unavailable.')
     add_help(layout, 'Project board', help_text, parent=dialog)
     install_context_help(dialog, 'Project board', help_text)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Ok | QDialogButtonBox.StandardButton.Cancel)

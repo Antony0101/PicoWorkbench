@@ -87,7 +87,7 @@ def _prepare_locked(cache: Path, jobs: int) -> dict:
         if not shutil.which(name):
             raise RuntimeError(f"Private Arm backend requires {name}; install the build dependencies")
     archive = source_archive(cache)
-    patch_inputs = [HEADER, PATCHES / "mclass_state.c", PATCHES / "fp_permission.c",
+    patch_inputs = [Path(__file__), HEADER, PATCHES / "mclass_state.c", PATCHES / "fp_permission.c",
                     PATCHES / "ppb_permission.c", PATCHES / "security_lookup.c",
                     ACCESS_HEADER, PATCHES / 'bus_permission.c']
     patch_hash = hashlib.sha256(b"".join(path.read_bytes() for path in patch_inputs)).hexdigest()
@@ -167,6 +167,36 @@ def _prepare_locked(cache: Path, jobs: int) -> dict:
         text = text.replace('*page_size = sattrs.subpage || mpu_is_subpage ? 1 : TARGET_PAGE_SIZE;',
                             '*page_size = env->probe_bus.enabled || sattrs.subpage || mpu_is_subpage ? 1 : TARGET_PAGE_SIZE;')
         helper.write_text(text)
+        # M33's controller stops at each architectural instruction. Upstream
+        # Unicorn treats an entire IT block as one counted instruction and can
+        # lose its IT state at a host stop. Preserve precise boundaries while
+        # leaving the legacy M0 translator behavior unchanged.
+        translator = arm / 'translate.c'
+        text = translator.read_text()
+        text = text.replace('    if (s->condexec_mask) {\n        uint32_t val =',
+                            '    if (s->condexec_mask || s->uc->cpu_model == UC_CPU_ARM_CORTEX_M33) {\n        uint32_t val =', 1)
+        start = text.index('    if (dc->condexec_mask && !thumb_insn_is_unconditional(dc, insn)) {',
+                           text.index('static void thumb_tr_translate_insn'))
+        end = text.index('    tcg_ctx->pc_start =', start)
+        original = text[start:end]
+        condition_end = original.index('    // Unicorn:')
+        conditional = original[:condition_end]
+        hooks = original[condition_end:]
+        precise_hooks = hooks.replace('uc->no_exit_request = (dc->condexec_mask != 0);',
+                                     'uc->no_exit_request = false;')
+        precise_hooks = precise_hooks.replace('        // Sync PC in advance',
+                                             '        gen_set_condexec(dc);\n        // Sync PC in advance')
+        precise_hooks += '''    /* The hook may stop before this instruction. Once it continues,
+     * restore the translator's zero-state invariant until TB exit. */
+    {
+        TCGv_i32 zero = tcg_temp_new_i32(tcg_ctx);
+        tcg_gen_movi_i32(tcg_ctx, zero, 0);
+        store_cpu_field(tcg_ctx, zero, condexec_bits);
+    }
+'''
+        text = text[:start] + ('    if (uc->cpu_model == UC_CPU_ARM_CORTEX_M33) {\n' +
+            precise_hooks + conditional + '    } else {\n' + original + '    }\n\n') + text[end:]
+        translator.write_text(text)
         stamp.write_text(json.dumps(settings, indent=2, sort_keys=True) + "\n")
     commands = []
     if not (build / "CMakeCache.txt").exists():
