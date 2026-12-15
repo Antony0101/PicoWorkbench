@@ -21,7 +21,9 @@ def wait(app, condition, timeout=20):
     deadline = time.monotonic() + timeout
     while not condition():
         app.processEvents()
-        QTest.qWait(5)
+        # Let the Python worker run between GUI event pumps. QTest.qWait can
+        # retain the GIL while waiting on Qt and starve firmware transfers.
+        time.sleep(.005)
         assert time.monotonic() < deadline, 'Detached panel check timed out'
 
 

@@ -43,7 +43,8 @@ sim_t *sim_create_target(uint32_t id, uint32_t hz) {
 
 void sim_destroy(sim_t *s) {
     if (!s) return;
-    sim_cpu_close(s);
+    if (sim_is_rp2350(s)) { sim_m33_close(s); sim_rp2350_close(s); }
+    else sim_cpu_close(s);
     free(s->flash); free(s->ram); free(s->rom); free(s);
 }
 
@@ -51,6 +52,18 @@ const char *sim_error(const sim_t *s) { return s ? s->error : "Invalid simulator
 
 int sim_reset(sim_t *s) {
     if (sim_require_execution(s, "Reset")) return -1;
+    if (sim_is_rp2350(s)) {
+        sim_m33_close(s);
+        sim_scheduler_reset(s);
+        sim_gpio_reset(s);
+        if (sim_rp2350_reset(s)) return -1;
+        s->sequence = s->dropped = s->trace_count = s->trace_head = 0;
+        s->reason = s->loaded ? SIM_BUDGET : SIM_NO_IMAGE; s->error[0] = 0;
+        s->request_pending = 0;
+        s->break_count = 0;
+        s->active_core = s->next_core = 0;
+        return sim_m33_open(s);
+    }
     sim_scheduler_reset(s);
     sim_cpu_reset(s);
     sim_gpio_reset(s);
@@ -68,6 +81,7 @@ int sim_reset(sim_t *s) {
 
 int sim_snapshot(sim_t *s, sim_snapshot_t *out) {
     if (!s || !out) return -1;
+    if (sim_is_rp2350(s)) { snprintf(s->error,sizeof(s->error),"RP2350 requires versioned snapshots"); return -1; }
     if (sim_require_execution(s, "ABI-1 snapshot; use sim_snapshot_v2")) return -1;
     memset(out, 0, sizeof(*out));
     out->time_ns = s->now; out->instructions = s->instructions; out->dropped_events = s->dropped;

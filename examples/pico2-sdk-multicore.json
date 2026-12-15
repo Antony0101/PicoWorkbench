@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 two-core work queue",
+  "builtin": "",
+  "source_text": "/* Pico 2 SDK 2.2.0: core 0 sends work every 250 ms. Core 1 updates\n * shared SRAM under spinlock 31, drives GP25, and replies via FIFO IRQ25.\n * Doorbell IRQ26 announces that core 1 is ready. Direct SDK ELF startup\n * uses the documented simulator ROM launch shim, not an embedded ROM. */\n#include <stdio.h>\n#include \"pico/stdlib.h\"\n#include \"pico/multicore.h\"\n#include \"hardware/irq.h\"\n#include \"hardware/sync.h\"\n#include \"hardware/structs/sio.h\"\nvolatile uint32_t sent, processed, replies, ready, core_ids[2];\nstatic void on_fifo(void) {\n    while (multicore_fifo_rvalid()) {\n        uint32_t value = multicore_fifo_pop_blocking();\n        ++replies;\n        printf(\"Core 1 count: %08lx\\n\", (unsigned long)value);\n    }\n    multicore_fifo_clear_irq();\n}\nstatic void on_doorbell(void) {\n    sio_hw->doorbell_in_clr = 1;\n    ready = 1;\n}\nstatic void core1_entry(void) {\n    core_ids[1] = get_core_num();\n    sio_hw->doorbell_out_set = 1;\n    for (;;) {\n        uint32_t word = multicore_fifo_pop_blocking();\n        uint32_t saved = spin_lock_blocking(spin_lock_instance(31));\n        processed += word;\n        uint32_t value = processed;\n        spin_unlock(spin_lock_instance(31), saved);\n        gpio_put(25, value & 1);\n        multicore_fifo_push_blocking(value);\n    }\n}\nint main(void) {\n    stdio_init_all();\n    core_ids[0] = get_core_num();\n    gpio_init(25); gpio_set_dir(25, true);\n    irq_set_exclusive_handler(SIO_IRQ_FIFO, on_fifo);\n    irq_set_exclusive_handler(SIO_IRQ_BELL, on_doorbell);\n    multicore_launch_core1(core1_entry);\n    multicore_fifo_clear_irq();\n    irq_clear(SIO_IRQ_FIFO);\n    irq_set_enabled(SIO_IRQ_FIFO, true);\n    irq_set_enabled(SIO_IRQ_BELL, true);\n    while (!ready) __wfi();\n    for (uint i = 0; i < 8; ++i) {\n        sleep_ms(250);\n        uint32_t saved = spin_lock_blocking(spin_lock_instance(31));\n        ++sent;\n        spin_unlock(spin_lock_instance(31), saved);\n        multicore_fifo_push_blocking(1);\n    }\n    while (replies != 8) __wfi();\n    __breakpoint();\n    for (;;) __wfi();\n}\n",
+  "clock_hz": 150000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "Core 1 GP25",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "Core 1 work count",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

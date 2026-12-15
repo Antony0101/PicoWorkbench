@@ -18,6 +18,7 @@ class Simulation:
         self.pressed: set[str] = set()
         self.recording: list[dict] = []
         self.image: bytes = b""
+        self.provenance = None
         self.bus_capture = BusCapture()
         self._circuit()
 
@@ -30,13 +31,20 @@ class Simulation:
             raise ValueError('Changing project boards requires a new simulation')
         return self.engine.target
 
-    def load(self, image: bytes | Path, *, startup: str | None = None):
+    def load(self, image: bytes | Path, *, startup: str | None = None, provenance=None):
         self._assert_target()
         data = image if isinstance(image, bytes) else image.read_bytes()
         mode = self.project.startup if startup is None else startup
-        self.engine.load(image, startup=mode, bootrom=self.project.resolve(self.project.bootrom) if self.project.bootrom else None)
+        if self.project.target.native_id == 1 and mode == 'sdk' and provenance is None:
+            from .sdk_projects import BuildManifest
+            manifest_path = image if isinstance(image, Path) else self.project.resolve(self.project.firmware) if self.project.firmware else None
+            if manifest_path:
+                provenance = BuildManifest.load(manifest_path, target=self.project.target, startup=mode)
+        self.engine.load(image, startup=mode, provenance=provenance, bootrom=self.project.resolve(self.project.bootrom) if self.project.bootrom else None)
         self.project.startup = mode
         self.image = data
+        from copy import deepcopy
+        self.provenance = deepcopy(provenance.to_dict() if hasattr(provenance, 'to_dict') else provenance)
         self.pressed.clear()
         self.recording.clear()
         self._circuit()
@@ -149,8 +157,15 @@ class Simulation:
                 pins = self.endpoint_pins.get(component.id + ":" + name, [])
                 return pins[0] if len(pins) == 1 else None
 
-            def function(p, expected):
-                return p is not None and int.from_bytes(self.engine.peek(0x40014004 + p * 8), "little") & 31 == expected
+            def function(p, expected, *, need_input=True, need_output=True):
+                base = 0x40028004 if self.engine.target.native_id == 1 else 0x40014004
+                if p is None or int.from_bytes(self.engine.peek(base + p * 8), "little") & 31 != expected:
+                    return False
+                if self.engine.target.native_id == 1:
+                    pad = int.from_bytes(self.engine.peek(0x40038004 + p * 4), 'little')
+                    if pad & 0x100 or (need_output and pad & 0x80) or (need_input and not pad & 0x40):
+                        return False
+                return True
 
             if request.bus == 0:
                 sda, scl = pin("sda"), pin("scl")
@@ -162,13 +177,21 @@ class Simulation:
                     continue
             else:
                 mosi, miso, sck, cs = pin("mosi"), pin("miso"), pin("sck"), pin("cs")
-                if not (function(mosi, 1) and function(miso, 1) and function(sck, 1) and function(cs, 5)):
+                if not (function(mosi, 1, need_input=False) and function(miso, 1, need_output=False) and
+                        function(sck, 1, need_input=False) and function(cs, 5, need_input=False)):
                     continue
                 if not (mosi % 4 == 3 and miso % 4 == 0 and sck % 4 == 2):
                     continue
                 if any((p // 8) % 2 != request.controller for p in (mosi, miso, sck)):
                     continue
-                if state.pin(cs) != Drive.LOW or not state.gpio_oe & (1 << cs):
+                if self.engine.target.native_id == 1:
+                    # CS is an output: its input buffer may be disabled.
+                    # Use the mux/override output and OE, plus net conflicts,
+                    # rather than GPIO_IN's input-enable-filtered readback.
+                    status = int.from_bytes(self.engine.peek(0x40028000 + cs * 8), 'little')
+                    if not status & (1 << 13) or status & (1 << 9) or (state.gpio_conflict | state.gpio_floating) & (1 << cs):
+                        continue
+                elif state.pin(cs) != Drive.LOW or not state.gpio_oe & (1 << cs):
                     continue
             candidates.append(component)
         result, ack, fault = 0, False, ''
@@ -222,6 +245,8 @@ class Simulation:
                                     "inputs": self.recording}, indent=2) + "\n")
 
     def _startup_identity(self):
+        if self.project.target.native_id==1 and self.project.startup=='rom':
+            return 'rp2350-a2-rom'
         return {"direct": "direct-load", "sdk": "sdk-elf", "rom": "b2-rom"}[self.project.startup]
 
     def _target_identity(self):
@@ -229,10 +254,14 @@ class Simulation:
         rom_hash = None
         if self.project.startup == 'rom':
             from .images import bootrom
-            rom_hash = hashlib.sha256(bootrom(self.project.resolve(self.project.bootrom) if self.project.bootrom else None)).hexdigest()
-        return {'board': target.board, 'chip': target.chip, 'arm_profile': target.arm_profile,
+            rom_hash = hashlib.sha256(bootrom(self.project.resolve(self.project.bootrom) if self.project.bootrom else None,target=target)).hexdigest()
+        identity = {'board': target.board, 'chip': target.chip, 'arm_profile': target.arm_profile,
                 'model_version': target.model_version, 'compiler_flags': list(target.compiler_flags),
-                'rom_sha256': rom_hash}
+                'rom_sha256': rom_hash, 'backend': self.engine.backend_identity}
+        if target.native_id == 1 and self.project.startup in ('sdk','rom'):
+            from .sdk_profile import sdk_profile
+            identity['sdk_profile'] = sdk_profile(target,self.project.startup)
+        return identity
 
     def _circuit_digest(self):
         circuit = {"clock_hz": self.project.clock_hz,
@@ -306,7 +335,7 @@ class Simulation:
             else:
                 raise ValueError("Unknown recorded input kind")
             previous = when
-        self.load(self.image)  # Replay starts with the recorded original flash, including after flash programming.
+        self.load(self.image, provenance=self.provenance)  # Replay uses the validated original image and startup identity.
         events = []
         for event in inputs:
             while self.engine.snapshot().time_ns < event["time_ns"]:

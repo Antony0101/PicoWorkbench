@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 watchdog reset",
+  "builtin": "",
+  "source_text": "/* Watchdog expiry restarts the configured ELF entry, with scratch retention.\n * This uses the simulator SDK shortcut; no real ROM boot executes. */\n#include \"pico/stdlib.h\"\n#include \"hardware/watchdog.h\"\nvolatile uint32_t watchdog_reset, enable_reset, zeroed_bss;\nint main(void) {\n    watchdog_reset = watchdog_caused_reboot();\n    enable_reset = watchdog_enable_caused_reboot();\n    if (watchdog_reset) {\n        __breakpoint();\n    } else {\n        zeroed_bss = 123;\n        watchdog_hw->scratch[0] = 0xcafe;\n        watchdog_enable(2, false);\n    }\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [],
+  "wires": []
+}

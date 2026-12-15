@@ -1,0 +1,123 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-82f97f3e103b5961ceaa98c824515bf05ad5a285603bd5bcd1c3553b2621a952",
+  "date": "2026-12-14",
+  "environment": {
+    "arm_gcc": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "qt": "offscreen/Fusion, theme cleared or basic, code assistance disabled",
+    "system": "Linux"
+  },
+  "limits": [
+    "DCP intermediate exponent/status save layout and reciprocal seeds are functional models, not bit-identical silicon state; no exhaustive math-library conformance or NaN payload claim",
+    "RCP functional PRNG/checks omit pseudorandom instruction stalls; post-fault access and panic stop with a reset-required diagnostic; no security assurance or true-random boot salts",
+    "Core0 only; no cross-core RCP NMI delivery, Non-secure execution, CP5 or lazy FP",
+    "No authentic ROM/flash/QMI/UF2 or RAM/no-flash entry",
+    "Common peripherals, PIO/DMA, core1 and Pico2 MicroPython remain later gates",
+    "No physical Pico2 hardware comparison; functional timing"
+  ],
+  "milestone": "rp2350-arm-phase3-sdk-coprocessors",
+  "model_version": 4,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_contract": "passed",
+    "cmake_contract": "passed",
+    "limitation": "LeakSanitizer not claimed under ptrace environment",
+    "math_elf_sha256": "12b3b9d460459be45c36eb82515955e2036dadeadd0c60b2b6e63de97cab9dbb",
+    "sdk_interrupted_dcp_math_twice_with_reset": "passed in both builds",
+    "sdk_uart_twice_with_reset": "passed in both builds",
+    "uart_elf_sha256": "9f436f65426cccdd76ea98c1b43f18cbe0caa1ba19ac8fc870c4a0e963cbcff7"
+  },
+  "package": {
+    "installed_smoke": "SDK UART and math CLI builds/runs, reset, RP2040 blink, global stock Unicorn coexistence, symbol/dependency isolation, project save and offscreen GUI",
+    "native_source_sha256": {
+      "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+      "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+      "engine/src/m33.c": "966a4c4a69725d5c2fa6aad32112bb9336d9ceb004b8cd07b219fc3a1dbe516e",
+      "engine/src/rp2350.c": "754873fbd7510d30c43826c033eb3f10bab9b0e1d45bed948d0f53bdc6aacdcf"
+    },
+    "offline_source_to_wheel": "passed",
+    "report_timing": "Final evidence generated after packaging; the archive contains the pre-package validation record",
+    "runtime_test_and_fixture_sources_match_archive": true,
+    "sdist_sha256": "49eb5531121f213433147b67d5c3797963dfb4543c6b06195596fa13bac4d852",
+    "wheel": "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl",
+    "wheel_sha256": "ca7fd4ffed1ee95ec8d2a566b72891ac7f00453b56c18763466d5d942fd4a1ec"
+  },
+  "schema": 1,
+  "scope": "Single Secure privileged core0 flash-ELF SDK shortcut; selected unmodified upstream C workloads with ordinary GPIO/VFP/DCP settings",
+  "sdk": {
+    "board": "pico2",
+    "core_tree_sha256": "23f1f17a706a902911cd1a8192a3dec5c91f5967f112823eeadc21e01204d58c",
+    "double": "SDK default pico/DCP",
+    "entry": "vector reset handler; synthetic SR ROM lookup/reset, no authentic ROM execution",
+    "float": "SDK default pico/VFP",
+    "injected_gpio_math_xip_guard_overrides": false,
+    "platform": "rp2350-arm-s",
+    "profile": "rp2350-sdk-coproc-v2",
+    "root_files_sha256": "623bb4954d39de71d43d60296f0da3fce5c6a8b552611050c9038a3a9fb9c8e9",
+    "usb_stdio": false,
+    "version": "2.2.0"
+  },
+  "source_sha256": {
+    "CMakeLists.txt": "5d38d495de8363a6a87a50b35885aca3a8a18ff667c08f5ee075230f646de106",
+    "MANIFEST.in": "14aaa2431412c0789a3b8a708f0aebfeb1b59acdd222213d6822de12676e9c75",
+    "bindings/build.py": "ce86b91a959ad3a10545f4b9b727bfcc408288c1319c3c63d919594dca488dd8",
+    "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+    "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+    "engine/src/coproc.h": "0e3ebbd5f77c8d5be68182c3aea224b02eb6b8b85008e3e3756a911584a73785",
+    "engine/src/m33.c": "966a4c4a69725d5c2fa6aad32112bb9336d9ceb004b8cd07b219fc3a1dbe516e",
+    "engine/src/rp2350.c": "754873fbd7510d30c43826c033eb3f10bab9b0e1d45bed948d0f53bdc6aacdcf",
+    "engine/tests/test_engine.c": "c9d9565274aa456b2e50756e6839c070fe890cb86ca331c08566b2b430313190",
+    "firmware/rp2350_phase3/math.c": "fec57475ec105c1150dfdb77edb8c0d0812ca37ab278ada5a03ee328e21cae05",
+    "firmware/rp2350_phase3/upstream/CMakeLists.txt": "ba6f0fcc3c12d2641392406f46c12f443dfb2848bad91b8dac1e11dbf0d9013d",
+    "firmware/rp2350_phase3/upstream/LICENSE.TXT": "483f865953435b66c443dee7558debe3cc3cf8fcbb6a112fd9fc6a795d53f1f6",
+    "firmware/rp2350_phase3/upstream/provenance.json": "1bf79bc3abc0f1ad4a474934ec90f334a082257f1463633e244d95b731abe122",
+    "python/rp2040_sim/assets/rp2350-sdk.cmake": "b24493885776c86a855c48eaaba973ce781c7f09de767a1ff4886daf2fbf18f9",
+    "python/rp2040_sim/assets/sdk.CMakeLists.txt": "74d7f25b90a4662be71074f7c391289877e3bdece6bd3b2649c0664dbe5e641c",
+    "python/rp2040_sim/gui/sdk.py": "8cac2a07b28abe558c5027eb9275cbc69d27349cc792c2ff23b58b79f94db876",
+    "python/rp2040_sim/gui/targets.py": "24e2763ac05487bfe3c9304713b85cbc32cf5cd87dd29806ea113942cffed806",
+    "python/rp2040_sim/gui/workspace.py": "3b4d12d5e29b70b0d6a282e3401b4072df3106ec8360c26697e4ce1d6faaa64c",
+    "python/rp2040_sim/images.py": "b5198ee81d0d890f2f66fb666d6d6e4e9d3fdcb1211cfd43defa3190ebe108fb",
+    "python/rp2040_sim/sdk_profile.py": "3e59757b0044baf18be32253f7cbe28eaccaa8ec6e802a2b5991e14bfff06bba",
+    "python/rp2040_sim/targets.py": "1c11378960356a8bb307c3bf6299714aad317f858de8d0288f4fd5e6e99efedc",
+    "tests/test_rp2350_coproc.py": "7d509e7446a088d094e36d8891cd8edfe1ab49bd2e869a880ceaff96f246bc4c",
+    "tests/test_rp2350_sdk.py": "948bd009edb8db7fdebb731a5088fbd54120602c704d2fd9f0465c943eeb2da6",
+    "tests/test_rp2350_upstream.py": "cdb88693fa034372866a45f8eb1a6924917ccc37240aec55a97a8aac0ce8e1e7",
+    "tests/test_target_projects.py": "1ee38322411a4fa158b1393442bc92ab0d3156a26f1892d5608400f9c4105761"
+  },
+  "suite": {
+    "collected": 865,
+    "command": "QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion RP2040_CODE_ASSIST=0 PICO_SDK_PATH=<pinned-sdk> PICO_BOOTROM_PATH=<rp2040-b2-rom> .venv/bin/python -m pytest -q",
+    "coprocessor_instruction_checks": 34,
+    "duration_seconds": 260.92,
+    "failed": 0,
+    "includes_phase0_feasibility": true,
+    "log_sha256": "d7361903cbdd2856a4b46d72c0fe8f072f57d6de0cf8e9fc8ffd067ac8faed29",
+    "passed": 847,
+    "post_suite_sdk_validation": {
+      "duration_seconds": 39.74,
+      "passed": 17,
+      "reason": "Accept the explicit pico_double_default target alias; targeted SDK suite rerun after the CMake validation was broadened",
+      "skipped": 0
+    },
+    "sdk_checks": 17,
+    "skipped": 18,
+    "upstream_example_checks": 3
+  },
+  "upstream_examples": {
+    "archive_sha256": "9873c546686ecd40fbb9d06af5e76e84eb30ec83494ef6b12bef1516f9140f36",
+    "commit": "4c3a3dc0196dd426fddd709616d0da984e027bab",
+    "files": {
+      "LICENSE.TXT": "483f865953435b66c443dee7558debe3cc3cf8fcbb6a112fd9fc6a795d53f1f6",
+      "blink/CMakeLists.txt": "fc92f68757132525721c8d55365b04267105a3fc8b07866723f8adc7200ed687",
+      "blink/blink.c": "d38c0e88a3446a156cfcb5d19b5258dd9933b96b77ded5aac9d408637dfe5720",
+      "dcp/hello_dcp/CMakeLists.txt": "6de4cddaf78a0d61b3dff7f19509303d48e1e12a9d363103407760cc3a14f5f7",
+      "dcp/hello_dcp/dcp_examples.S": "1b8f16a4b3980e47b6c586287b19cdcc5aeaf0544e7e062e824175cd901e4a81",
+      "dcp/hello_dcp/hello_dcp.c": "ed2eb02dc9a536bb7e4de9ce802c854ccf9723dc46f0fa3ff634b58b583c9c08",
+      "hello_world/serial/CMakeLists.txt": "7d87ceec4567fb425afe65d621c44d80543d716b60d9c3f392144b830478fe7e",
+      "hello_world/serial/hello_serial.c": "ad3b31f6101d160ecff7965aa612e5999efbea098ba0fa80840a256184b1971e"
+    },
+    "repository": "https://github.com/raspberrypi/pico-examples",
+    "tag": "sdk-2.2.0"
+  }
+}

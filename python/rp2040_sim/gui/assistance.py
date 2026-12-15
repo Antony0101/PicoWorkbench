@@ -261,7 +261,7 @@ class CodeAssistance(QObject):
             elif startup in ('sdk', 'rom'):
                 self.prepare_sdk(program)
             else:
-                command = [compiler(self.settings.value('sdk/compiler', '', str)), *compile_flags(), '-c', str(self.source)]
+                command = [compiler(self.settings.value('sdk/compiler', '', str)), *compile_flags(target=target), '-c', str(self.source)]
                 self.start_clangd(program, command, self.root)
         except (OSError, ValueError, RuntimeError) as error:
             self.status(f'Code assistance setup: {error}')
@@ -283,6 +283,9 @@ class CodeAssistance(QObject):
             '--background-index=0', '--pch-storage=memory', '-j=2', '--log=error'])
 
     def prepare_sdk(self, program):
+        from ..targets import resolve_target
+        target = resolve_target(getattr(getattr(self.parent(), 'project', None), 'target', None))
+        self.preparation_target = target
         from ..sdk_build import sdk_path
         sdk = sdk_path(self.settings.value('sdk/sdk_path', '', str))
         cc = Path(compiler(self.settings.value('sdk/compiler', '', str))).resolve()
@@ -297,7 +300,8 @@ class CodeAssistance(QObject):
         process.setProcessEnvironment(environment)
         process.setArguments([str(ROOT / 'python/rp2040_sim/sdk_build.py') if (ROOT / 'python/rp2040_sim/sdk_build.py').is_file()
             else str(Path(__file__).resolve().parents[1] / 'sdk_build.py'), str(self.source), str(self.root / 'editor.elf'),
-            str(sdk), str(cc.parent.parent), '--configure-only'])
+            str(sdk), str(cc.parent.parent), '--configure-only', '--board', target.board,
+            '--arm-profile', target.arm_profile])
         if hasattr(process, 'setUnixProcessParameters'):
             parameters = QProcess.UnixProcessParameters()
             parameters.flags = QProcess.UnixProcessFlag.CreateNewSession
@@ -331,7 +335,7 @@ class CodeAssistance(QObject):
             return
         try:
             from ..build import sdk_cache_directory
-            database = json.loads((sdk_cache_directory(self.root) / 'out/compile_commands.json').read_text())
+            database = json.loads((sdk_cache_directory(self.root, self.preparation_target) / 'out/compile_commands.json').read_text())
             entry = next(e for e in database if Path(e['file']).name == 'editor.c')
             command = entry.get('arguments') or shlex.split(entry['command'])
             command = [str(self.source) if Path(arg) == Path(entry['file']) else arg for arg in command]

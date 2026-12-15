@@ -1,0 +1,183 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-3ca9bcd8176cd699942eb6daca836b3a1b3eef175825cb660d37708fcbddfa4b",
+  "date": "2026-12-15",
+  "environment": {
+    "arm_compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "system": "Linux"
+  },
+  "focused": {
+    "path": "build/rp2350-phase56-regression.log",
+    "result": "247 passed in 36.29s",
+    "sha256": "83ceefd89d7bfe5a84f6f90cb5f3d37b19079161690d9246d1611f15e812d759"
+  },
+  "limits": [
+    "Functional serialized instruction/transfer timing; no electrical or physical Pico2 validation",
+    "Single privileged Secure domain and eager FP only; protection/transitions/authentic ROM/UF2/QMI/OTP remain Phase 7",
+    "MicroPython is Phase 8; RISC-V excluded",
+    "PIO OUT_STICKY/INLINE_OUT_EN and DMA checksum sniffing unsupported; reserved modes fail",
+    "DMA secure privileged defaults/locking only; I2C DATA_CMD DMA is word-width only",
+    "No leak-sanitizer claim"
+  ],
+  "milestone": "rp2350-phase5-and-phase6-complete",
+  "model_version": 10,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan": {
+      "path": "build/rp2350-phase56-final-sanitize.log",
+      "result": "Pico 2 PIO/DMA or two-core SDK native oracle passed",
+      "sha256": "3a5b504c2981e0c7ad09d83592528d439f37f7c7ebdd81dfaa7768fde35d4b48"
+    },
+    "harness_sha256": "9636cbf299babe74ace57c907e850cd64033a95082391f314d9693814588602d",
+    "normal": {
+      "path": "build/rp2350-phase56-final-native.log",
+      "result": "Pico 2 PIO/DMA or two-core SDK native oracle passed",
+      "sha256": "e734e5d217b67760818a54bec041b437f0db27ff338d13dab4daf2ae164b7b1e"
+    }
+  },
+  "package": {
+    "artifacts": {
+      "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl": "e142f55fb8be3bc543d70c6dbac314ff02c8b17e1326fa34ae8f4b415a1d071b",
+      "rp2040_sim-0.1.0.tar.gz": "ab66e3947fa7f222f76abbe22d6f71c0b60b77fea942d3f400b23fba819ffc61"
+    },
+    "cli": {
+      "path": "build/rp2350-phase56-installed-cli.log",
+      "result": "Core 1 count: 00000004",
+      "sha256": "2fdde3104db50fdca835ad823289196fd13c8c033082e465293f99d09394854c"
+    },
+    "installed_gui": {
+      "path": "build/rp2350-phase56-installed-gui.log",
+      "result": "installed GUI four views, both cores, run/pause/reset and clean shutdown passed",
+      "sha256": "cdf82d1c564017e61319774f4ced40043d97c67402dcd4d352e9c6f2616187f8"
+    },
+    "installed_headless": {
+      "path": "build/rp2350-phase56-installed.log",
+      "result": "installed RP2040 and private backend isolation passed",
+      "sha256": "aa6e56a8c5ce7336339097db66622fcb8a90bb15eb68bc1c277707965ad799cf"
+    },
+    "source_matches_checkout": true
+  },
+  "schema": 1,
+  "scope": [
+    "PIO v1 blocks 0\u20132, GPIO windows, native IRQs and FIFO behavior",
+    "DMA0\u201315, IRQ0\u20133, native pacing/control fields, bus errors, chaining/repeat/endless/abort",
+    "Two M33 cores, separate CPU/FPU/NVIC/stack limits/coprocessors, shared SRAM/peripherals",
+    "Pinned SDK and direct six-word launch shim, FIFO IRQ25, doorbell IRQ26, all spinlocks",
+    "PROC1 reset/relaunch/custom SDK stacks, WFE/SEV/WFI, local SysTick/GPIO IRQs, exclusive monitor invalidation",
+    "Direct and SDK work-queue demos, PIO2/DMA13/15 demo, Runner snapshots and deterministic replay"
+  ],
+  "sdk_custom_stack_reset_replay": {
+    "path": "build/rp2350-phase6-sdk-reset.log",
+    "result": "3 passed, 21 deselected in 17.44s",
+    "sha256": "f03d0c040ff6d53ff1c4113961a285a6157c6df0b4959871eeab0cca31b09f49"
+  },
+  "sdk_profile": "rp2350-sdk-coproc-v2",
+  "sdk_version": "2.2.0",
+  "source_sha256": {
+    "bindings/backend.py": "56a7d3c9fddb529d6e5883273aa4862693a93ded842fe0f56f1792970547cc11",
+    "bindings/build.py": "f7c98f34d68401f88dbd34372737d02ffbc07ac73929766af819ee448c192d87",
+    "bindings/unicorn/fp_permission.c": "aaab741949e4525bdfa13c121584203cc8f843467e19413240cc9e9063f80ecd",
+    "bindings/unicorn/mclass_state.c": "1c577633ae8c70004ab2ff5a151df0d3733bf5fee04aaee93abbabb6f052f91d",
+    "engine/include/mclass_backend.h": "68f268eb8f182af67fd038fafb6791b62480cec2eddcb98f7b8e914d8d36f439",
+    "engine/include/rp2040_sim.h": "76e2cfe2623b6c39d842023a28802255c6bb8d47855819d1b7c6fc2010dfedcf",
+    "engine/src/backend.c": "6e9c10a06498e923c7c49819b2670b689dccfd3f2f83bd8745b8ce9891168f68",
+    "engine/src/bootrom.c": "bf6f1cb840287a0231a852d8f4ac7b214b84a853adaab30c5070dab46115ede6",
+    "engine/src/bus.c": "e979e788df6ab01ece4a9b12b5fd0c8f6b4f1a122b67d96e899e1fb8b6b95946",
+    "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+    "engine/src/coproc.h": "0e3ebbd5f77c8d5be68182c3aea224b02eb6b8b85008e3e3756a911584a73785",
+    "engine/src/cpu.c": "4cf5b9f3681a6959b93c96f186398a43eec52a824b191cbcfd83e64f9df07dc6",
+    "engine/src/dma.c": "67027ced617fdb382917320ba77263af9a1a0d4a04b8026048fc88f8fc9003d1",
+    "engine/src/flash.c": "ce99315574b44f89bf481998e64f84aea6b1261bcc6b2d4992dfc7a6a1a6e89d",
+    "engine/src/gpio.c": "c7ef74db17766b99305534603e12a3b4315eeb82d04c194e3325221e201e857f",
+    "engine/src/image.c": "9055e4810d8c3130522cf37a00fd31cd40a62f7bf4ee86de83c9be5567ffe2b1",
+    "engine/src/m33.c": "29fbbb274a5eb42c622a569dfe4b2c85bc3ad7891684697a34ce8a08a70788ac",
+    "engine/src/m33.h": "76d29ffd6ee8365589c218b6447dc85eb4333adf6023aa8e2274cf92041d7231",
+    "engine/src/multicore.c": "66882d7a1180b3474b311728dd8c16a4918ea21b6db55b23baa5bc1d63cd5e26",
+    "engine/src/peripherals.c": "35b16721cefb194c84a4612f58841d5a8b557ca366957fe9319028954ef2b1e1",
+    "engine/src/pio.c": "43bb46d01be7d2b20ff8fb81538288921c1fa73bf24b4949e3dfd27325e14f43",
+    "engine/src/rp2350.c": "86fd27f4063b80e96c1d936b7d0f193d50c33fc07a9358c2ca0bc94dd5947a29",
+    "engine/src/rp2350.h": "d8ed01277017ce5264ec10c40bb945616bca638c97c21ee942723fbebba0045b",
+    "engine/src/rp2350_adc.c": "97fc33e3afad82253f3413fbbc655d508f01575427c5b173f31adcdac9ee48eb",
+    "engine/src/rp2350_adc.h": "f5890347860d2f5af2ae1536d26e7a707ad622afbb51ca593ad1f52cea2bc91e",
+    "engine/src/rp2350_pwm.c": "9913cf1016b4da63ab259f390411edc04fc35c48af78a71dd4c7c268945fd8bb",
+    "engine/src/rp2350_pwm.h": "dc67c6557fa31d8fa7b418e4d25cc4b8c9ee7a1b2c5db68cbc43cca4ec62373d",
+    "engine/src/rtc.c": "8df0af744d6b904d7d1176cb91f606ec53307ace6661bd6dd0bfc5735db9bb4d",
+    "engine/src/scheduler.c": "4b032a628f2462f34e7b91f96c5d31ceefbba4456fde5e0aa153987ba22ade41",
+    "engine/src/sim.c": "272a1ae21045b09f01b3b08ca39437674b217e0708a3515a52ede565b818d6e6",
+    "engine/src/sim_internal.h": "855f712d03bb3e2e8abe526daaa1567730a705f9934e9178ac57d5e06f47cf44",
+    "engine/src/system.c": "49f069c935d717dd36241a9821f92792b2e1b34d9e09cf14eeba1deaddd7a44d",
+    "engine/src/target.c": "caa1971c40e26f35971f0711037d28a1db6a88625022a3801e4f72761cee1b2a",
+    "engine/tests/test_engine.c": "9636cbf299babe74ace57c907e850cd64033a95082391f314d9693814588602d",
+    "examples/pico2-multicore.json": "47edba153b0e9e5a3bafa2f6ca126e5b0628d0b555df2a0091f94d90458cdc1b",
+    "examples/pico2-sdk-multicore.json": "e8b5917902bf4d9d989bccdef2993251e6708fe42d303274b16a1cbbcad1fff9",
+    "examples/pico2-sdk-pio-dma.json": "874d3c2243d1527f0d746828a2a18b6d5525547ea1c78942437ca9410c93e39b",
+    "firmware/rp2350_phase5/pio_dma.c": "403b9fe6e31641d048eab907ed61d47d56939ae7ce5a3edce40d8ca63b915973",
+    "firmware/rp2350_phase6/direct.c": "207ed24ed1c83b7270bc6aae238224db800af73824dba9baf36dda166655b876",
+    "firmware/rp2350_phase6/multicore.c": "e1f79d52b69b8914797c8b9745a6e5fd9cc344039cbb1b492f9019045e806481",
+    "python/rp2040_sim/assets/sdk.CMakeLists.txt": "c85821b75487aa7d146483d0206de44fef4513547813257e7ed45560103d6369",
+    "python/rp2040_sim/engine.py": "ffe6e11485d1dcf7f4d676a3736f8cb1abe45d020eeafcb33c4a99d95b1ae0c2",
+    "python/rp2040_sim/gui/cores.py": "5f6a706d764bcd877d3321911e1100945861f2fdab8cd0ce6637394cee18ddd8",
+    "python/rp2040_sim/gui/dma.py": "b78824fbd44cc9558e65a228108a11d9023f5d15af650a1dde1cb325a9851481",
+    "python/rp2040_sim/gui/pio.py": "509d5bbba8bbdf260e34ffeca4193026a96bca9cbd57415abafbe276542328c4",
+    "python/rp2040_sim/gui/targets.py": "7e41bd01ca6215e35e3b990c38f9da49ccadf6bb0a3696044d4cb94015df17cf",
+    "python/rp2040_sim/targets.py": "fbf3cc96bf034d531b96544db06c07d1d14b77886ec7e6ba5528dcd04df753cc",
+    "tests/test_gui.py": "fff27c3708c37579dffae3a5cb5931565b586e818e3c8040fef7af84a3eb81ca",
+    "tests/test_panels.py": "afecfd46dae3acb6c855ef197a831d5786ee9dd70ce7c52be9294504e8218f82",
+    "tests/test_rp2350_multicore.py": "f67ee4004c4e5f6dcd6c357121de34ed6534013d6e9b252251dc0c9f2f2359bc",
+    "tests/test_rp2350_pio_dma.py": "a8b53848452a7b638fc59309fbfd134e3bb21d2035d6920da7bd28e459c7827b"
+  },
+  "suite": {
+    "batches": [
+      {
+        "path": "build/rp2350-phase56-panel-python.log",
+        "result": "1 passed in 21.52s",
+        "sha256": "9f9e238328c028d469739fed8965460c2564378f6b79ed1d5ec1daac844737a4"
+      },
+      {
+        "path": "build/rp2350-phase56-panels.log",
+        "result": "15 passed, 2 skipped, 1 deselected in 5.14s",
+        "sha256": "9ad40b15dd76a349000ae927f2a32b6dd209950e7107a97e02b486e6671d44b0"
+      },
+      {
+        "path": "build/rp2350-phase56-views.log",
+        "result": "15 passed in 25.32s",
+        "sha256": "042476a5d684a006ff7257c948eb94b2901fe65ea2b524284a9dce48172bb76a"
+      },
+      {
+        "path": "build/rp2350-phase56-full-core.log",
+        "result": "1 failed, 1013 passed, 16 skipped in 582.93s (0:09:42)",
+        "sha256": "b87d0ceebf640ab10443ca79f6c8eb5511503634d0fc12f7fd74b72d41f26958"
+      }
+    ],
+    "collection_sha256": "e06a04a02270dd22a86155385441d9c3511888b279bc486216dc15f51b321ed0",
+    "final_cpu_pio_dma_multicore": {
+      "path": "build/rp2350-phase56-sleep-focused.log",
+      "result": "142 passed in 36.92s",
+      "sha256": "2dfbd58e013f1c8d5d8b5ac7b62c082d1545a9838b6449799145f430fe4a6212"
+    },
+    "final_sleep_dma_cases": [
+      "tests/test_rp2350_pio_dma.py::test_external_dma_host_request_is_delivered_while_cpu_sleeps[spi]",
+      "tests/test_rp2350_pio_dma.py::test_external_dma_host_request_is_delivered_while_cpu_sleeps[i2c]"
+    ],
+    "gui_wait_fix": {
+      "change": "GUI test wait helpers yield Python worker time; timeout values and assertions retained",
+      "rerun": {
+        "path": "build/rp2350-phase56-gui-final.log",
+        "result": "13 passed in 8.63s",
+        "sha256": "30464b659ec8522f7d884827cdd4c45f0c49862a77e38b1441e60ed5881d18ee"
+      },
+      "resolved_nodes": [
+        "tests/test_gui.py::test_gui_execution_controls_and_saved_clock"
+      ]
+    },
+    "notes": [
+      "Broad regression preceded the final two sleeping-CPU SPI/I2C DMA cases. All 142 M33 CPU, PIO/DMA and multicore oracles were rerun on the final native build.",
+      "This is complete collected-case coverage with targeted reruns, not a claim of one clean monolithic test process."
+    ],
+    "result": "1047 cases verified, 18 skipped across batches and targeted reruns",
+    "skipped": 18,
+    "unresolved_failures": 0,
+    "verified_passed": 1047
+  }
+}

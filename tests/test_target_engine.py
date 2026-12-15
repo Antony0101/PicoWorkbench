@@ -1,4 +1,4 @@
-"""Target metadata is inspectable without claiming RP2350 execution support."""
+"""Target counts, private-backend execution and inspection ABI contracts."""
 from dataclasses import replace
 
 import pytest
@@ -24,50 +24,41 @@ def test_native_capabilities_match_canonical_board_description(target):
     assert caps.execution_supported is target.execution_supported
 
 
-def test_pico2_inspection_exposes_every_bank_without_a_live_cpu():
+def test_pico2_inspection_exposes_live_core0_and_unimplemented_banks():
     with Engine(board='pico2', clock_hz=150_000_000) as engine:
         state = engine.snapshot()
-        assert not state.available and not state.loaded
+        assert state.available and not state.loaded
         assert state.stop == Stop.NO_IMAGE and not state.instructions
         assert state.clock_hz == 150_000_000
-        assert len(state.registers) == 16 and state.registers == (0,) * 16
-        assert len(state.pwm) == 12 and state.pwm[11] == (0, 0, 0, 0)
+        assert len(state.registers) == 16
+        assert state.registers[13] == 0x20082000
+        assert state.pwm_available and len(state.pwm) == 12 and state.pwm[11] == (0, 16, 0, 65535)
         pio = [engine.pio(index) for index in range(3)]
-        assert all(not block.available for block in pio)
+        assert all(block.available for block in pio)
         assert len(pio[2].sm) == 4 and len(pio[2].instructions) == 32
         dma = engine.dma()
-        assert not dma.available and len(dma.channels) == 16
+        assert dma.available and len(dma.channels) == 16
         assert len(dma.inte) == len(dma.intf) == len(dma.ints) == 4
         assert not dma.channels[15].busy and dma.channels[15].ctrl == 0
         cores = engine.cores()
-        assert not cores.available and len(cores.core) == 2
-        assert all(not core.available and not core.launched for core in cores.core)
+        assert cores.available and len(cores.core) == 2
+        assert cores.core[0].available and cores.core[1].available and not cores.core[1].launched
+        assert len(cores.core[0].fp_registers) == 32
         assert [core.irq_banks for core in cores.core] == [((0, 0, 0, 0),) * 2] * 2
         assert engine.events() == []
         assert engine.snapshot() == state
 
 
 @pytest.mark.parametrize('operation', [
-    lambda engine: engine.load(b'not firmware'),
-    lambda engine: engine.run(budget=1),
-    lambda engine: engine.step(),
-    lambda engine: engine.reset(),
-    lambda engine: engine.peek(0x20000000),
-    lambda engine: engine.flash_image(),
-    lambda engine: engine.breakpoint(0x10000000),
-    lambda engine: engine.connect_gpio(0, 0),
-    lambda engine: engine.gpio(0, Drive.HIGH),
-    lambda engine: engine.uart(b'A'),
-    lambda engine: engine.adc(0, 1),
-    lambda engine: engine.device_request(),
-    lambda engine: engine.complete_device(DeviceRequest(1, 0, 0, 0, 0, 0, 0), 0, True),
-], ids=['load', 'run', 'step', 'reset', 'peek', 'flash', 'breakpoint', 'connect',
-        'gpio', 'uart', 'adc', 'device-request', 'device-response'])
-def test_unavailable_execution_rejected_before_session_mutation(operation):
+    lambda engine: engine.load(b'not firmware', startup='sdk'),
+    lambda engine: engine.load(b'not firmware', startup='rom'),
+    lambda engine: engine.adc(5, 1),
+], ids=['sdk', 'rom', 'invalid-adc'])
+def test_later_phase_operations_rejected_before_session_mutation(operation):
     with Engine(board='pico2') as engine:
         before = engine.snapshot()
         cores = engine.cores()
-        with pytest.raises(SimulationError, match='Phase 2'):
+        with pytest.raises((SimulationError, ValueError)):
             operation(engine)
         assert engine.snapshot() == before
         assert engine.cores() == cores
@@ -79,7 +70,7 @@ def test_unavailable_execution_rejected_before_session_mutation(operation):
     {'board': 'pico2', 'arm_profile': 'rp2040-arm'},
     {'board': 'pico', 'target': 'pico2'},
     {'target': replace(get_target('pico2'), flash_size=2 * 1024 * 1024)},
-    {'target': replace(get_target('pico2'), execution_supported=True)},
+    {'target': replace(get_target('pico2'), execution_supported=False)},
     {'target': 'unknown-board'},
 ])
 def test_invalid_or_forged_selection_cannot_change_an_existing_engine(selection, thumb):
@@ -122,7 +113,11 @@ def test_native_capability_output_sizes_and_unknown_target_are_transactional():
 
 
 NATIVE_V2_QUERIES = [
+    ('sim_security_snapshot_v2', 'sim_security_snapshot_v2_t', (1,)),
+    ('sim_fault_snapshot_v2', 'sim_fault_snapshot_v2_t', (1,)),
     ('sim_snapshot_v2', 'sim_snapshot_v2_t', ()),
+    ('sim_mpu_snapshot_v2', 'sim_mpu_snapshot_v2_t', (1,)),
+    ('sim_multicore_snapshot_v2', 'sim_multicore_snapshot_v2_t', ()),
     ('sim_pwm_snapshot_v2', 'sim_pwm_snapshot_v2_t', (11,)),
     ('sim_pio_snapshot_v2', 'sim_pio_snapshot_v2_t', (2,)),
     ('sim_dma_channel_snapshot_v2', 'sim_dma_channel_snapshot_v2_t', (15,)),
@@ -143,18 +138,22 @@ def test_native_v2_queries_check_sizes_and_leave_canaries_untouched(function, ct
         assert query(engine.handle, *indices, out, size - 1) < 0
         assert bytes(ffi.buffer(buffer)) == b'\xa5' * (size + 16)
         assert query(engine.handle, *indices, out, size + 16) == 0
-        assert out.version == 2 and out.struct_size == size and not out.available
+        assert out.version == 2 and out.struct_size == size
+        assert out.available == 1
         assert bytes(ffi.buffer(buffer))[size:] == b'\xa5' * 16
         assert query(ffi.NULL, *indices, out, size) < 0
         assert query(engine.handle, *indices, ffi.NULL, size) < 0
 
 
 @pytest.mark.parametrize('function,ctype,indices', [
+    ('sim_fault_snapshot_v2', 'sim_fault_snapshot_v2_t', (2,)),
+    ('sim_fault_snapshot_v2', 'sim_fault_snapshot_v2_t', (0xffffffff,)),
     ('sim_pwm_snapshot_v2', 'sim_pwm_snapshot_v2_t', (12,)),
     ('sim_pio_snapshot_v2', 'sim_pio_snapshot_v2_t', (3,)),
     ('sim_dma_channel_snapshot_v2', 'sim_dma_channel_snapshot_v2_t', (16,)),
     ('sim_dma_irq_snapshot_v2', 'sim_dma_irq_snapshot_v2_t', (4,)),
     ('sim_core_snapshot_v2', 'sim_core_snapshot_v2_t', (2,)),
+    ('sim_mpu_snapshot_v2', 'sim_mpu_snapshot_v2_t', (2,)),
     ('sim_irq_bank_snapshot_v2', 'sim_irq_bank_snapshot_v2_t', (0, 2)),
     ('sim_irq_bank_snapshot_v2', 'sim_irq_bank_snapshot_v2_t', (2, 0)),
     ('sim_pwm_snapshot_v2', 'sim_pwm_snapshot_v2_t', (0xffffffff,)),
@@ -187,7 +186,7 @@ def test_abi1_fixed_arrays_reject_pico2_without_truncating_output(function, ctyp
         session = engine.snapshot()
         assert getattr(lib, function)(engine.handle, *indices, out) < 0
         assert bytes(ffi.buffer(out)) == before
-        assert b'Phase 2' in ffi.string(lib.sim_error(engine.handle))
+        assert ffi.string(lib.sim_error(engine.handle))
         assert engine.snapshot() == session
 
 

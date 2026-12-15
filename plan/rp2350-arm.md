@@ -1,6 +1,7 @@
 # RP2350 Arm emulation implementation plan
 
-Status: Phases 0 and 1 implemented and validated, 2026-12-10. Phases 2–8 remain planned.
+Status: Phases 0–7 delivered for their documented functional profiles,
+2026-12-15. Phase 8 Pico 2 UART MicroPython/release acceptance remains open.
 
 Add an RP2350 Arm Cortex-M33 target alongside the existing RP2040 simulator.
 Start with Raspberry Pi Pico 2 and RP2350A, deliver a small direct-load C preview,
@@ -192,28 +193,28 @@ survives save/open/save-as/folder relocation; invalid target choices preserve th
 current session; no RP2350 state is truncated.
 
 Delivered as [Phase 1 project/capability support](../docs/rp2350-phase1.md).
-Pico 2 sessions are explicitly editing-only; the production engine creates no
-M33 CPU and rejects execution. The complete test suite passed in three disjoint
+At that milestone Pico 2 sessions were explicitly editing-only; the production
+engine created no M33 CPU and rejected execution. The complete test suite passed in three disjoint
 batches: 721 passed and 18 opt-in checks skipped. Native ABI/target contracts,
 source packaging and the installed wheel were validated separately.
 
 ### Phase 2 Single-core direct C preview
 
-- [ ] Implement the selected single-domain M33 CPU contract, interrupt/fault
+- [x] Implement the selected single-domain M33 CPU contract, interrupt/fault
   behavior and the first RP2350 memory/MMIO regions.
-- [ ] Add dedicated direct-load linker/startup fixtures. Define their vector
+- [x] Add dedicated direct-load linker/startup fixtures. Define their vector
   placement and initial state explicitly; do not reuse RP2040 entry checks or
   the existing M0 fixture assembler as an M33 oracle.
-- [ ] Add target-aware direct C compiler/analysis flags and basic ELF/profile
+- [x] Add target-aware direct C compiler/analysis flags and basic ELF/profile
   validation. Reject contradictory architecture metadata and preserve the
   current program on a failed load. Keep RP2350 UF2 loading disabled until the
   Phase 7 family/metadata parser is implemented.
-- [ ] Implement GPIO/SIO and pads, UART0/1, TIMER0/1, TICKS and the clock/reset
+- [x] Implement GPIO/SIO and pads, UART0/1, TIMER0/1, TICKS and the clock/reset
   subset needed by the fixtures. Audit atomic aliases and register reset values.
-- [ ] Test disabled FP access, FPCA/FPCCR behavior, supported lazy/extended FP
+- [x] Test disabled FP access, FPCA/FPCCR behavior, supported lazy/extended FP
   stacking and stack-limit violations with the expected fault/escalation path.
   Reject unsupported exception configurations before execution.
-- [ ] Add run/pause/reset/step, breakpoints, memory reads, source mapping and
+- [x] Add run/pause/reset/step, breakpoints, memory reads, source mapping and
   Inspector/Help support for the tested subset.
 
 **Gate:** a rebuilt Pico 2 direct-load blink and UART program runs headlessly and
@@ -225,18 +226,47 @@ peripheral behavior stops with an accurate diagnostic.
 This is the first useful preview. Label it experimental direct-load support;
 it does not establish stock SDK, flash-boot or MicroPython compatibility.
 
+Delivered as the [Phase 2 single-core preview](../docs/rp2350-phase2.md), using
+the pinned private backend and a separate M33 system controller. Eager FP
+stacking is supported; lazy FP/security transitions and derived exception-stacking
+overflow recovery stop explicitly. All 810 collected checks were covered in
+disjoint batches: 787 passed and 23 optional checks skipped. Normal/sanitized
+native contracts, offline source/wheel builds and installed-wheel Pico/Pico 2
+CLI/GUI checks passed separately. The exact scope and artifact hashes are in
+the [validation record](../docs/benchmarks/rp2350-phase2-linux.json).
+
 ### Phase 3 SDK startup and build integration
 
-- [ ] Extend the direct C compiler/analysis profile to the pinned SDK's flags,
+- [x] Extend the direct C compiler/analysis profile to the pinned SDK's flags,
   float ABI and correct target multilib probes. Manage `PICO_BOARD=pico2` and
   `PICO_PLATFORM=rp2350-arm-s` explicitly in standalone and imported CMake builds.
-- [ ] Validate the resulting CMake cache, target image layout and manifest.
+- [x] Validate the resulting CMake cache, target image layout and manifest.
   Preserve cancellation, source hashes, stale-build rejection and debug mapping.
-- [ ] Implement RP2350 runtime initialization and the required coprocessor/ROM
+- [x] Implement RP2350 runtime initialization and the required coprocessor/ROM
   interfaces for the chosen SDK shortcut contract. Verify `.data`/`.bss`, stack
   initialization, clock setup and interrupt installation.
-- [ ] First accept a clearly recorded SDK configuration subset, then add a
-  separate gate for ordinary upstream SDK build settings.
+- [x] Accept a clearly recorded SDK configuration subset for flash-ELF core-0 C.
+- [x] Pass the separate gate for ordinary upstream SDK build settings without
+  the managed GPIO/compiler-math/XIP configuration.
+
+The [configured Phase 3 profile](../docs/rp2350-phase3.md) builds standalone and
+imported SDK projects with `pico2` / `rp2350-arm-s`, GPIO MMIO, compiler math,
+MSPLIM guards and USB stdio off. It starts the vector reset handler, executes
+SDK data/BSS, clocks/TICKS, RAM vectors and locks, supplies bounded `SR` ROM
+reset and CP4 RCMP services, and runs SDK blink/UART/repeating-timer fixtures.
+The source/ELF/profile manifest is retained by saving, replay and reconstruction.
+This initially closed the configured-profile gate below. The subsequent
+`rp2350-sdk-coproc-v2` profile removes those injected GPIO/math/XIP/guard settings
+and uses the pinned SDK's defaults. CP0 shares the SIO GPIO state; CP4 executes
+the SDK canned arithmetic/conversion sequences, including interrupted state
+save/restore; Secure CP7 implements salt/status, canary, assertion, count and
+deterministic PRNG behavior, with latched integrity faults delivered through NMI.
+Unmodified pinned upstream blink, serial and DCP dot/filter/FFT examples have
+independent output oracles. This closes the ordinary-settings gate for the
+selected core-0 flash-ELF C workloads. DCP intermediate/save encodings and seed
+approximations are model-defined where the public specification gives only an
+outline; RCP delay timing and security assurance are excluded. Authentic ROM/
+flash entry remains Phase 7.
 
 RP2350-specific startup work includes GPIO CP0, double-precision CP4 and
 redundancy CP7. Their roles appear in the [runtime initialization][runtime-init],
@@ -253,26 +283,37 @@ distinct from authentic ROM execution.
 
 ### Phase 4 Common peripheral compatibility
 
-- [ ] Port I²C/SPI register, reset, IRQ and pin-routing behavior while reusing
-  validated transaction-level external device models.
-- [ ] Implement all twelve PWM slices and their IRQ routing.
-- [ ] Implement the A-profile ADC paths, with four external inputs and the
-  internal temperature channel; retain explicit functional/analog limitations.
-- [ ] Identify the required watchdog, clock, power/tick and RTC-related paths
-  for the selected workloads; do not alias RP2350 behavior onto RP2040's RTC.
+- [x] First slice: I²C0/1 master registers, RX FIFO, STOP/abort status,
+  IRQ36/37, resets, pad/mux routing and SDK sensor/SSD1306 integration.
+- [x] SPI0/1 8-bit master registers, reset, IRQ31/32 and pin/pad routing,
+  using the existing external byte model and internal loopback. SDK read,
+  write and full-duplex transfers in all four Motorola modes are tested.
+- [x] Twelve PWM slices, both IRQ routes, integer/fractional free-running and
+  phase-correct counting, buffered CC/TOP, GPIO routing and SDK example.
+  External B clock/gating, phase advance/retard and DMA remain explicit limits.
+- [x] A-profile ADC inputs 0–4, eight-entry FIFO, one-shot/continuous/round-robin,
+  fractional pacing, clk_adc gating, IRQ35, reset, manual inputs and replay.
+- [x] Audit and implement selected watchdog/clock/power/tick/timekeeping paths:
+  watchdog countdown/feed/ELF restart and POWMAN millisecond counter/alarm IRQ45.
+  Dormant power states and authentic ROM reset remain later gates; see the
+  [Phase 4 contract](../docs/rp2350-phase4.md).
 
 **Gate:** register-sensor, SPI loopback, PWM and ADC examples pass on both targets,
 including the highest exposed slice/channel, target IRQ routes and unsupported
 mode diagnostics. C OLED/plot/bus dashboards have independent Pico 2 evidence.
 
+This gate is delivered for the documented functional subset, including SDK ADC
+on both targets and Pico 2 dashboard/replay/Runner tests. Accepted mode and
+power/boot limits are explicit in the Phase 4 contract.
+
 ### Phase 5 PIO and DMA
 
-- [ ] Implement all three PIO blocks, RP2350 register/instruction differences,
+- [x] Implement all three PIO blocks, RP2350 register/instruction differences,
   IRQ routing, FIFO behavior and pin-window rules applicable to the A profile.
-- [ ] Implement sixteen DMA channels, four IRQ paths, DREQ mappings, chaining,
+- [x] Implement sixteen DMA channels, four IRQ paths, DREQ mappings, chaining,
   abort and target access rules. Keep bus access and FIFO pacing consistent with
   the CPU/peripheral model.
-- [ ] Extend traces and dynamic inspectors without changing RP2040 layouts.
+- [x] Extend traces and dynamic inspectors without changing RP2040 layouts.
 
 **Gate:** PIO2 and DMA channels 12–15 are exercised explicitly; paced transfers,
 FIFO stalls, completion/error interrupts and cross-peripheral handoffs have
@@ -280,13 +321,13 @@ independent expected results. Existing RP2040 PIO/DMA tests remain green.
 
 ### Phase 6 Both Arm cores
 
-- [ ] Audit and implement the RP2350 reset/launch contract from the pinned SDK
+- [x] Audit and implement the RP2350 reset/launch contract from the pinned SDK
   and ROM interfaces, rather than copying the RP2040 protocol implementation.
-- [ ] Implement target-correct FIFO IRQs, spinlocks, doorbells, WFE/SEV and
+- [x] Implement target-correct FIFO IRQs, spinlocks, doorbells, WFE/SEV and
   reset/relaunch behavior.
-- [ ] Verify complete isolation of each core's CPU, FPU, interrupt, stack-limit
+- [x] Verify complete isolation of each core's CPU, FPU, interrupt, stack-limit
   and supported security state while sharing SRAM and peripherals.
-- [ ] Port the bundled two-core example to the RP2350 register/IRQ definitions.
+- [x] Port the bundled two-core example to the RP2350 register/IRQ definitions.
 
 **Gate:** both cores exchange work/replies, safely update shared SRAM, drive the
 LED and produce expected UART counts. Reset/relaunch, interrupt ownership and
@@ -296,20 +337,27 @@ serialized scheduling policy.
 
 ### Phase 7 Protection and authentic ROM boot
 
-- [ ] Extend the initial single-domain contract with tested MPU/SAU, relevant
+- [x] Add eight-region Secure MPU enforcement and MemManage fault recovery on
+  both cores, with per-core state, inspection and direct/SDK firmware oracles.
+  See [the first Phase 7 step](../docs/rp2350-phase7-mpu.md).
+- [x] Extend Secure protection to unprivileged Thread execution, privileged SVC
+  services, user MPU/coprocessor permissions and precise PPB BusFault recovery.
+  See [the second Phase 7 step](../docs/rp2350-phase7-unprivileged.md).
+- [x] Extend protection to SAU and relevant
   Secure/Non-secure state, access-control/alias behavior and architectural faults
-  before accepting images that rely on those features.
-- [ ] Pin a separate RP2350 ROM revision/binary/hash and its supported entry
+  before accepting images that rely on those additional features.
+- [x] Pin a separate RP2350 ROM revision/binary/hash and its supported entry
   state. Keep ROM preparation local and separate from RP2040 B2 preparation.
-- [ ] Implement the QMI/XIP, BOOTRAM, power/clock, reset/ROM ABI and coprocessor
+- [x] Implement the QMI/XIP, BOOTRAM, power/clock, reset/ROM ABI and coprocessor
   behavior used by the accepted ordinary boot path.
-- [ ] Parse and validate RP2350 image definitions and Arm UF2 families before
+- [x] Parse and validate RP2350 image definitions and Arm UF2 families before
   modifying a running engine. Preserve transactional image replacement.
 
 The [UF2 definitions][uf2] distinguish RP2040 (`0xe48bff56`), RP2350 Arm Secure
 (`0xe48bff59`), Arm Non-secure (`0xe48bff5b`) and RISC-V (`0xe48bff5a`). Reject
-RISC-V unconditionally; reject Non-secure images until their execution profile
-is implemented. Validate [PICOBIN metadata][picobin] and
+RISC-V unconditionally; reject standalone Non-secure boot images until a
+dedicated boot profile is validated. Secure applications can initialize and run
+embedded Non-secure code in the delivered bounded profile. Validate [PICOBIN metadata][picobin] and
 [embedded image blocks][image-block] rather than assuming the RP2040 boot2 page
 or vector placement applies.
 
@@ -317,6 +365,14 @@ or vector placement applies.
 with positive and negative image/security tests. Documented protection tests
 match the intended profile; unsupported OTP/authenticated/encrypted boot paths
 fail explicitly. Register/image parsing success alone is not a ROM-boot result.
+
+Delivered as [Phase 7 protection and authentic A2 ROM boot](../docs/rp2350-phase7.md),
+model 13. The real pinned ROM boots validated raw/UF2 and SDK flash images.
+SAU/security banks, integer gateways/calls, ACCESSCTRL, SIO/GPIO isolation and
+architectural fault recovery have compiler-built positive and negative tests.
+Cross-domain floating-point sharing, authenticated/encrypted boot, provisioning,
+flash programming and authentic core-1 ROM startup remain explicit exclusions.
+See the [validation record](../docs/benchmarks/rp2350-phase7-linux.json).
 
 ### Phase 8 MicroPython and release acceptance
 
@@ -371,10 +427,16 @@ and peripheral results against it. Retain the stated functional timing limit.
 
 ## First implementation slice
 
-Phases 0 and 1 are complete. Next integrate the selected backend boundary for
-the Phase 2 single-core GPIO/UART/timer preview. Reassess
-the larger coprocessor, protection and ROM work using those results before
-committing to a broad compatibility schedule.
+Phases 0–7 are delivered for the documented Arm direct/SDK/ROM C profiles.
+[Phase 5](../docs/rp2350-phase5.md) adds PIO v1, all three blocks and sixteen
+DMA channels with four IRQ outputs. [Phase 6](../docs/rp2350-phase6.md) adds both
+M33 cores, native FIFO/doorbell IRQs, spinlocks and reset/relaunch. Functional
+serialized timing and each milestone's execution contract remain explicit.
+Phase 7 has delivered the [Secure MPU first step](../docs/rp2350-phase7-mpu.md)
+and [Secure user mode/SVC](../docs/rp2350-phase7-unprivileged.md).
+[The completed Phase 7 profile](../docs/rp2350-phase7.md) adds SAU/security
+transitions, ACCESSCTRL and ordinary authentic A2 flash boot. Pico 2 UART
+MicroPython and release acceptance are Phase 8.
 
 ## Primary references
 

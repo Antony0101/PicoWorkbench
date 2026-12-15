@@ -1,5 +1,8 @@
 # RP2350 Arm Phase 1: target profiles and project plumbing
 
+This records the Phase 1 delivery. Current Pico 2 execution support is described
+in the [Phase 2 direct-load preview](rp2350-phase2.md).
+
 Status: implemented and validated on Linux, 2026-12-10.
 
 Phase 1 adds explicit Pico/RP2040 and Pico 2/RP2350A Arm profiles throughout

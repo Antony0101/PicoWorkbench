@@ -1,0 +1,34 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 I2C sensor",
+  "builtin": "",
+  "source_text": "/* Pico 2 SDK register-sensor example: GP4 SDA, GP5 SCL, address 0x48. */\n#include \"pico/stdlib.h\"\n#include \"hardware/i2c.h\"\nvolatile int written, read_count;\nvolatile uint8_t sensor_values[2];\nint main(void) {\n    i2c_init(i2c0, 100000);\n    gpio_set_function(4, GPIO_FUNC_I2C);\n    gpio_set_function(5, GPIO_FUNC_I2C);\n    gpio_pull_up(4); gpio_pull_up(5);\n    uint8_t update[2] = {2, 0x9c};\n    written = i2c_write_blocking(i2c0, 0x48, update, 2, false);\n    uint8_t reg = 0;\n    i2c_write_blocking(i2c0, 0x48, &reg, 1, true);\n    read_count = i2c_read_blocking(i2c0, 0x48, (uint8_t *)sensor_values, 2, false);\n    __breakpoint();\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "sensor",
+      "kind": "i2c_sensor",
+      "x": 600,
+      "y": 200,
+      "label": "Register sensor",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP4",
+      "sensor:sda"
+    ],
+    [
+      "pico:GP5",
+      "sensor:scl"
+    ]
+  ]
+}

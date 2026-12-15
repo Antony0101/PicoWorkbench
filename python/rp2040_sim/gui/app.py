@@ -114,8 +114,8 @@ class BuildTask(QObject):
             builder = SdkFirmwareBuild if self.startup in ("sdk", "rom") else FirmwareBuild
             extra = {}
             if self.startup in ('sdk', 'rom'):
-                from ..images import B2_SHA256
-                extra = {'startup': self.startup, 'rom_sha256': B2_SHA256 if self.startup == 'rom' else ''}
+                from ..images import rom_sha256
+                extra = {'startup': self.startup, 'rom_sha256': rom_sha256(self.target) if self.startup == 'rom' else ''}
             self.job = builder(self.source, self.output, self.linker, options=self.options, target=self.target, **extra)
             if self.canceled:
                 self.job.cancel()
@@ -246,7 +246,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             ("New MicroPython project", self.new_micropython, None),
             ("New C temperature dashboard", lambda: self.new_dashboard(), None),
             ("New MicroPython temperature dashboard", lambda: self.new_dashboard(True), None),
-            ("Select B2 boot ROM…", self.select_bootrom, None),
+            ("Select boot ROM…", self.select_bootrom, None),
             ("Open project…", self.open_project, "Ctrl+O"),
             ("Open project folder…", self.open_project_folder, None),
             ("Save all project files", self.save_project, "Ctrl+S"),
@@ -354,7 +354,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.startup_combo.addItem('ROM boot', 'rom')
         self.startup_combo.addItem('SDK shortcut', 'sdk')
         self.startup_combo.setItemData(0, 'Build freestanding C with an explicit vector table and reset_handler. Skip boot ROM.', Qt.ItemDataRole.ToolTipRole)
-        self.startup_combo.setItemData(1, 'Build Pico SDK C with main(); execute the real B2 ROM, boot2, then firmware.', Qt.ItemDataRole.ToolTipRole)
+        self.startup_combo.setItemData(1, 'Build SDK C with main(); execute the selected chip’s pinned ROM, then firmware. Pico 2 uses A2/PICOBIN; Pico uses B2/boot2.', Qt.ItemDataRole.ToolTipRole)
         self.startup_combo.setItemData(2, 'Build Pico SDK C with main(); start at firmware vectors, skipping ROM and boot2.', Qt.ItemDataRole.ToolTipRole)
         self.startup_combo.setCurrentIndex(self.startup_combo.findData(self.project.build_mode))
         self.startup_combo.currentIndexChanged.connect(self.change_build_mode)
@@ -533,14 +533,15 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         inputs_layout = QVBoxLayout(inputs)
         inputs_layout.addWidget(help_label('ADC input · 12-bit sample', CONTROLS['adc'][1], self))
         self.adc_sliders = []
-        for channel in range(4):
-            label = QLabel(f"ADC{channel} / GP{26 + channel}: 0")
+        for channel in range(5):
+            name = f"ADC{channel} / GP{26 + channel}" if channel < 4 else 'ADC4 / temperature raw sample'
+            label = QLabel(f"{name}: 0")
             slider = QSlider(Qt.Orientation.Horizontal)
             slider.setRange(0, 4095)
             set_help(slider, *CONTROLS['adc'])
 
-            def change(value, channel=channel, label=label):
-                label.setText(f"ADC{channel} / GP{26 + channel}: {value}")
+            def change(value, channel=channel, label=label, name=name):
+                label.setText(f"{name}: {value}")
                 self.send("adc", channel=channel, value=value)
 
             slider.valueChanged.connect(change)
@@ -592,7 +593,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             "Other DREQ sources and checksum sniffing stop with diagnostics.\n\n"
             "Both runnable cores alternate single instructions on the functional clock; bus contention and simultaneous "
             "hardware cycles are not modeled. The core 1 launch protocol is a ROM shim.\n\n"
-            "NOT YET IMPLEMENTED\n\nUSB transfers/BOOTSEL USB and watchdog countdown/reset. "
+            "PICO 2\n\nThe Arm core-0 profile supports I2C/SPI/PWM/ADC, watchdog ELF restart and POWMAN time/alarm handling. "
+            "Watchdog restart re-enters the configured ELF; it does not execute a real RP2350 boot ROM. PIO/DMA and core 1 are later milestones.\n\n"
+            "NOT YET IMPLEMENTED\n\nUSB transfers/BOOTSEL USB and RP2040 watchdog countdown/reset. "
             "Other SDK/MicroPython modules require validation. Unsupported accesses stop with diagnostics.\n\n"
             "The board drawing shows logical chip GPIOs, including pins that have no Pico header connection."
         )
@@ -869,8 +872,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.watch_sdk_manifest(self.loaded_manifest)
         self.loaded_name = packet.get('loaded_name', '')
         self.flash_dirty = packet.get('flash_dirty', False)
-        mode = {"sdk": "SDK ELF", "rom": "B2 ROM + boot2", "direct": "direct load"}[packet.get('startup', self.project.startup)]
         profile = packet.get('target', self.project.target)
+        mode = {"sdk": "SDK ELF", "rom": "A2 ROM" if profile.native_id==1 else "B2 ROM + boot2", "direct": "direct load"}[packet.get('startup', self.project.startup)]
         self.startup_label.setText(f"{profile.chip.upper()} · {mode}" if state.available else
                                    f'{profile.chip.upper()} · project editing · execution unavailable')
         self.startup_label.setToolTip('Two cores · approximate functional timing')
@@ -896,7 +899,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                 slider.blockSignals(True)
                 slider.setValue(0)
                 slider.blockSignals(False)
-                label.setText(f"ADC{channel} / GP{26 + channel}: 0")
+                name = f"ADC{channel} / GP{26 + channel}" if channel < 4 else 'ADC4 / temperature raw sample'
+                label.setText(f"{name}: 0")
         self.run_action.setEnabled(not self.running and state.loaded)
         self.pause_action.setEnabled(self.running)
         self.step_action.setEnabled(not self.running and state.loaded)
@@ -922,14 +926,15 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             if self.pwm_table.item(i, 0) is None:
                 for column in range(4):
                     self.pwm_table.setItem(i, column, QTableWidgetItem(str(i) if column == 0 else ''))
-            frequency = state.clock_hz * 16 / div / (top + 1) if csr & 1 else 0
+            effective_div = div or 4096
+            frequency = state.clock_hz * 16 / effective_div / (top + 1) / (2 if csr & 2 else 1) if csr & 1 else 0
             a, b = min(1, (cc & 65535) / (top + 1)), min(1, (cc >> 16) / (top + 1))
             if csr & 4:
                 a = 1 - a
             if csr & 8:
                 b = 1 - b
             for column, text in enumerate((f"{frequency:.1f}", f"{100 * a:.1f}", f"{100 * b:.1f}"), 1):
-                self.pwm_table.item(i, column).setText(text if state.available else 'Unavailable')
+                self.pwm_table.item(i, column).setText(text if state.pwm_available else 'Unavailable')
         location = self.symbols.location(state.registers[15]) if self.symbols else None
         mapped = location and self.source_matches(location.file)
         self.location_label.setText(f"{location.file}:{location.line}" if mapped else f"PC 0x{state.registers[15]:08x} · source unavailable")
@@ -976,7 +981,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.symbols = None
         if not self.project.target.execution_supported:
             return
-        if self.project.sdk_project and not path:
+        if not path and (self.project.sdk_project or not self.project.builtin):
             return
         if self.project.builtin != 'micropython':
             try:

@@ -1,0 +1,16 @@
+{
+  "archive_sha256": "9873c546686ecd40fbb9d06af5e76e84eb30ec83494ef6b12bef1516f9140f36",
+  "commit": "4c3a3dc0196dd426fddd709616d0da984e027bab",
+  "files": {
+    "LICENSE.TXT": "483f865953435b66c443dee7558debe3cc3cf8fcbb6a112fd9fc6a795d53f1f6",
+    "blink/CMakeLists.txt": "fc92f68757132525721c8d55365b04267105a3fc8b07866723f8adc7200ed687",
+    "blink/blink.c": "d38c0e88a3446a156cfcb5d19b5258dd9933b96b77ded5aac9d408637dfe5720",
+    "dcp/hello_dcp/CMakeLists.txt": "6de4cddaf78a0d61b3dff7f19509303d48e1e12a9d363103407760cc3a14f5f7",
+    "dcp/hello_dcp/dcp_examples.S": "1b8f16a4b3980e47b6c586287b19cdcc5aeaf0544e7e062e824175cd901e4a81",
+    "dcp/hello_dcp/hello_dcp.c": "ed2eb02dc9a536bb7e4de9ce802c854ccf9723dc46f0fa3ff634b58b583c9c08",
+    "hello_world/serial/CMakeLists.txt": "7d87ceec4567fb425afe65d621c44d80543d716b60d9c3f392144b830478fe7e",
+    "hello_world/serial/hello_serial.c": "ad3b31f6101d160ecff7965aa612e5999efbea098ba0fa80840a256184b1971e"
+  },
+  "repository": "https://github.com/raspberrypi/pico-examples",
+  "tag": "sdk-2.2.0"
+}

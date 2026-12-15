@@ -1,0 +1,69 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-82f97f3e103b5961ceaa98c824515bf05ad5a285603bd5bcd1c3553b2621a952",
+  "date": "2026-12-14",
+  "environment": {
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "system": "Linux"
+  },
+  "limits": [
+    "Transaction timing, no electrical SCK waveform or exact FIFO/transfer timing",
+    "8-bit Motorola master frames only; no slave, other widths/formats or automatic chip select",
+    "Receive-timeout IRQ enable rejected; RX threshold/TX-empty/overrun IRQs supported",
+    "SDK DREQ enables stored; no RP2350 DMA execution",
+    "External byte echo model, not arbitrary SPI chips; internal loopback needs no external model",
+    "PWM/ADC/system controls and later chip milestones remain pending",
+    "No physical Pico2 comparison or leak sanitizer claim"
+  ],
+  "milestone": "rp2350-phase4-spi-master",
+  "model_version": 6,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_contract": "passed",
+    "harness_log_sha256": "12c958a320ca7f5dc7d9d9b333f65df6bb56eae2255d41662c68c18afef2475d",
+    "harness_sha256": "ce124cef87eeab0f2526ca08b26b98d1db9902a8282dcab95ecfb2384d4a543f",
+    "normal_contract": "passed",
+    "spi0_spi1_transfer_pause_fifo_overrun_irq_reset": "passed twice with different budgets"
+  },
+  "package": {
+    "installed_i2c_math_uart_pico_regression_and_gui": "passed",
+    "installed_spi_modes_read_write_full_duplex": "passed",
+    "native_source_sha256": {
+      "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+      "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+      "engine/src/m33.c": "86ec8bc5549fc346bbf6db189e648dc02a7be90571b67efa2d0f55175b541e78",
+      "engine/src/peripherals.c": "3f1681e1dfd1cc5a4916da59627d9428aab186d4ee24e209bebe5a81c1977bf0",
+      "engine/src/rp2350.c": "745355b1e92da69d4fc2a4d62712f3a34327a606617e0bba22f750e599d3d457"
+    },
+    "report_timing": "Final evidence generated after packaging",
+    "runtime_test_sources_match_archive": true,
+    "sdist_sha256": "99b9f7e98ba858e397a06e08957da9a8c325ac05f061c6721566b6da4ed8da6b",
+    "wheel": "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl",
+    "wheel_sha256": "4531ab48663f50870c9a4da908b8f43a798cdf82fe3ede868128adbd5152595e"
+  },
+  "schema": 1,
+  "scope": "SPI0/1 8-bit Motorola master modes0-3, internal/external loopback, FIFO/overrun, reset, pin roles and IRQ31/32",
+  "source_sha256": {
+    "engine/src/peripherals.c": "3f1681e1dfd1cc5a4916da59627d9428aab186d4ee24e209bebe5a81c1977bf0",
+    "engine/src/rp2350.c": "745355b1e92da69d4fc2a4d62712f3a34327a606617e0bba22f750e599d3d457",
+    "engine/src/sim_internal.h": "40664de4de24b7081b874fa84439000171994f91399a80e3193d486b91b89ec1",
+    "examples/pico2-sdk-spi.json": "85ce843fe3f6b54fabdfae4d540c9920b198a83085a630ccaf056faca8f5116d",
+    "firmware/rp2350_phase4/spi.c": "58934d99ca616993d0395bdcb7212ab7340a4e4dc0db92be82c51ee2a7d1dfed",
+    "python/rp2040_sim/controller.py": "340afe95bc432b300b715cdd980a39f6016c68d0846e4b6c7beceddae11ae798",
+    "python/rp2040_sim/gui/targets.py": "4a5b8a1dc25ffe1c4549979ae9f1998017764b906db0eaa4b19e9a36e389283e",
+    "python/rp2040_sim/targets.py": "5538af882dce6dbe99bbd4512052e30faa4da5e6552ae6006898b7a6e85eec1b",
+    "tests/test_rp2350_hardware.py": "4fa5386edbf0d6a4d00d78b9f8eb69d90f2c493737b31576eeba9e1a63f466f9",
+    "tests/test_rp2350_spi.py": "d559eb79ccb69d30e36a53f65f05f6931f25999d45ea4c94991091dccf781eed",
+    "tests/test_target_projects.py": "ebe1ec384fde9a550c96a5a189dcf21c707c63a20035822eda6bb782cbb127bd"
+  },
+  "suite": {
+    "collected": 896,
+    "command": "QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion RP2040_CODE_ASSIST=0 PICO_SDK_PATH=<pinned-sdk> PICO_BOOTROM_PATH=<b2-rom> .venv/bin/python -m pytest -q",
+    "duration_seconds": 281.4,
+    "failed": 0,
+    "full_log_sha256": "53e10286d4c8167b1c0ce14f5f824018a54b4902e368e92a9e7e235c3341b010",
+    "new_spi_cases": 21,
+    "passed": 878,
+    "skipped": 18
+  }
+}

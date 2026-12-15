@@ -20,6 +20,8 @@
 
 typedef struct { uint32_t start, size, flags; } segment_t;
 typedef struct { uint64_t time; uint32_t kind, pin, value; } input_t;
+#include "m33.h"
+#include "rp2350.h"
 typedef struct { struct sim *sim; uint32_t base; } region_t;
 typedef struct {
     uint32_t cr, ibrd, fbrd, lcr, imsc, dmacr;
@@ -29,12 +31,12 @@ typedef struct {
 } uart_t;
 typedef struct {
     uint32_t con, tar, enabled, mask, raw, abort_source, rx_tl, tx_tl;
-    uint32_t timings[4], sda_hold, dma_cr, fs_spklen;
+    uint32_t timings[4], sda_hold, dma_cr, dma_tdlr, dma_rdlr, fs_spklen;
     uint8_t rx[16];
     unsigned head, count;
 } i2c_t;
 typedef struct {
-    uint32_t cr0, cr1, cpsr, mask, dmacr;
+    uint32_t cr0, cr1, cpsr, mask, dmacr, raw;
     uint8_t rx[8];
     unsigned head, count;
 } spi_t;
@@ -51,7 +53,7 @@ typedef struct {
     pio_fifo_t tx, rx;
 } pio_sm_t;
 typedef struct {
-    uint32_t ctrl, irq, fdebug, input_sync_bypass, out, oe, inte[2], intf[2];
+    uint32_t ctrl, irq, fdebug, input_sync_bypass, out, oe, inte[2], intf[2], gpio_base;
     uint16_t memory[32];
     pio_sm_t sm[4];
 } pio_t;
@@ -60,8 +62,9 @@ typedef struct {
     bool busy;
 } dma_channel_t;
 typedef struct {
-    dma_channel_t channel[12];
-    uint32_t intr, inte[2], intf[2], timer[4], phase[4], served_high;
+    dma_channel_t channel[16];
+    uint32_t intr, inte[4], intf[4], timer[4], phase[4], served_high;
+    uint32_t seccfg[16], secirq[4];
     unsigned last;
 } dma_t;
 typedef struct {
@@ -102,11 +105,21 @@ typedef struct {
 struct sim {
     const target_t *target;
     uc_engine *cpu;
+    m33_t *m33;
+    m33_t *m33_core[2];
+    struct rp2350_state *rp2350;
+    struct rp2350_pwm_state *rp2350_pwm;
+    struct rp2350_adc_state *rp2350_adc;
     uc_context *contexts[2], *initial_context;
     core_t core[2];
     unsigned active_core, next_core, break_core;
     core_fifo_t fifo[2]; /* indexed by receiving core */
+    core_fifo_t ns_fifo[2];
+    uint32_t ns_spinlocks, ns_doorbells[2];
+    uint8_t ns_spinlock_owner[32];
+    bool rom_dirty;
     uint32_t spinlocks, spinlock_owner[32], proc1_off, proc1_on;
+    uint32_t doorbells[2];
     uint32_t boot_words[6];
     unsigned boot_stage;
     bool boot_pending, core1_reset_pending, boot_notify, single_step;
@@ -128,7 +141,7 @@ struct sim {
     i2c_t i2c[2];
     spi_t spi[2];
     pwm_t pwm[8];
-    pio_t pio[2];
+    pio_t pio[3];
     uint64_t pio_cycles;
     dma_t dma;
     system_t system;
@@ -151,6 +164,10 @@ struct sim {
     unsigned trace_head, trace_count;
 };
 
+static inline bool sim_is_rp2350(const sim_t *s) {
+    return s && s->target && s->target->caps.target_id == SIM_TARGET_RP2350A_ARM_S;
+}
+
 
 /* Private module interfaces. Only rp2040_sim.h is the public C ABI. */
 #if defined(__GNUC__)
@@ -163,6 +180,7 @@ SIM_INTERNAL int sim_fail(sim_t *s, const char *fmt, ...);
 SIM_INTERNAL void sim_emit(sim_t *s, uint32_t kind, uint32_t source, uint32_t value);
 SIM_INTERNAL const target_t *sim_target(uint32_t target_id);
 SIM_INTERNAL int sim_require_execution(sim_t *s, const char *operation);
+SIM_INTERNAL int sim_require_rp2040(sim_t *s, const char *operation);
 
 /* CPU backend, exceptions, NVIC and SysTick. */
 SIM_INTERNAL int sim_cpu_open(sim_t *s);
@@ -212,6 +230,11 @@ SIM_INTERNAL uint32_t sim_gpio_read(sim_t *s, uint32_t address, bool *available)
 SIM_INTERNAL bool sim_gpio_write(sim_t *s, uint32_t address, uint32_t value);
 
 /* Timer, UART, PWM, ADC, I2C and SPI models and external device handshakes. */
+SIM_INTERNAL uint32_t sim_i2c_read(sim_t *, unsigned, uint32_t, bool, bool *);
+SIM_INTERNAL bool sim_i2c_write(sim_t *, unsigned, uint32_t, uint32_t, unsigned);
+SIM_INTERNAL uint32_t sim_spi_irq(sim_t *, unsigned);
+SIM_INTERNAL uint32_t sim_spi_read(sim_t *, unsigned, uint32_t, bool, bool *);
+SIM_INTERNAL bool sim_spi_write(sim_t *, unsigned, uint32_t, uint32_t, unsigned);
 SIM_INTERNAL void sim_peripherals_reset(sim_t *s);
 SIM_INTERNAL int sim_peripherals_input(sim_t *s, const input_t *input);
 SIM_INTERNAL void sim_peripherals_service(sim_t *s);
@@ -228,6 +251,7 @@ SIM_INTERNAL uint32_t sim_pio_irq_levels(sim_t *s);
 SIM_INTERNAL uint32_t sim_pio_read(sim_t *s, uint32_t address, bool peek, bool *available);
 SIM_INTERNAL bool sim_pio_write(sim_t *s, uint32_t address, uint32_t value);
 SIM_INTERNAL unsigned sim_pio_dreq(sim_t *s, unsigned dreq);
+SIM_INTERNAL void sim_pio_snapshot_state(sim_t *s, unsigned block, sim_pio_snapshot_t *out);
 
 /* DMA beats share the functional root clock with CPU and PIO. */
 SIM_INTERNAL void sim_dma_reset(sim_t *s);
@@ -236,6 +260,8 @@ SIM_INTERNAL uint64_t sim_dma_next_event(sim_t *s, uint64_t next);
 SIM_INTERNAL uint32_t sim_dma_irq_levels(sim_t *s);
 SIM_INTERNAL uint32_t sim_dma_read(sim_t *s, uint32_t address, bool *available);
 SIM_INTERNAL bool sim_dma_write(sim_t *s, uint32_t address, uint32_t value);
+SIM_INTERNAL void sim_dma_snapshot_channel(sim_t *s, unsigned channel, sim_dma_channel_snapshot_t *out);
+SIM_INTERNAL void sim_dma_pulse(sim_t *s, unsigned dreq, uint64_t count);
 
 /* SIO mailboxes/spinlocks and the direct-load core-1 boot handshake. */
 SIM_INTERNAL void sim_multicore_reset(sim_t *s);

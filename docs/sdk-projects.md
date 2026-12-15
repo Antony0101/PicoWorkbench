@@ -5,7 +5,12 @@ against the current circuit. The build can contain multiple C files and project
 libraries; the editor still shows one source file at a time.
 
 This profile targets **Pico SDK 2.2.0, RP2040 and `PICO_BOARD=pico`**, with Debug
-or RelWithDebInfo builds. USB stdio, Pico W networking, Pico 2/RP2350, external-bus
+or RelWithDebInfo builds. Pico 2 has a separate
+[configured SDK shortcut profile](rp2350-phase3.md), selected with the project's
+board or CLI `--board pico2`. Pico 2 also supports the
+[ordinary A2 ROM boot profile](rp2350-phase7.md), selected with ROM startup.
+It uses pinned SDK core sources, the GPIO
+coprocessor and default VFP/DCP math libraries. USB stdio, Pico W networking, external-bus
 DMA and general C++ application compatibility are outside this profile. Building
 an ELF does not establish that its hardware behavior is supported; consult the
 [compatibility guide](compatibility.md) and the current

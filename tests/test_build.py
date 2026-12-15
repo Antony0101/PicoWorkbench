@@ -47,7 +47,10 @@ def test_sdk_editor_build_runs_real_sdk_crt0_and_uart(tmp_path):
     source = tmp_path / 'edited.c'
     source.write_text(demo.source('sdk_uart').replace('UART ready', 'editor build works'))
     output = tmp_path / 'edited.elf'
+    sidecar = Path(str(output)+'.manifest.json')
+    sidecar.write_text('{"sdk_profile": "old Pico 2 image"}')
     SdkFirmwareBuild(source, output).finish()
+    assert not sidecar.exists()
     with Engine() as engine:
         engine.load(output, startup='sdk')
         assert engine.run(10_000_000, 10000) == Stop.DEADLINE

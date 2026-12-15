@@ -17,15 +17,27 @@ project's license does not relicense those dependencies or bundled assets.
 
 | Component | Use and license information |
 | --- | --- |
-| Unicorn 2.1.4 | Native CPU execution library, dynamically linked. Upstream describes the engine as GPLv2; see its [README](https://github.com/unicorn-engine/unicorn/blob/2.1.4/README.md) and [COPYING](https://github.com/unicorn-engine/unicorn/blob/2.1.4/COPYING). The Python wheel's BSD metadata refers to bindings and must not be treated as the native engine's license. |
+| Unicorn 2.1.4 | The production native engine statically links a private Arm-only build of the pinned GPLv2 engine, with M33 state, FP/PPB-permission changes under `bindings/unicorn/` and `engine/include/mclass_backend.h`. Upstream [README](https://github.com/unicorn-engine/unicorn/blob/2.1.4/README.md) and [COPYING](https://github.com/unicorn-engine/unicorn/blob/2.1.4/COPYING) describe its license. The separately installed Python wheel supplies the raw probe API; its BSD metadata must not be treated as the native engine's license. |
 | PySide6 Essentials / Shiboken6 | Optional GUI and Python bindings. The tested wheels report `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`; consult the installed package notices and [Qt for Python license documentation](https://doc.qt.io/qtforpython-6/licenses.html) for the components you distribute. |
 | CFFI | Native Python binding layer. The tested 2.1.1 package reports `MIT-0`; retain its packaged notices. |
 | pyelftools | ELF/DWARF inspection. The tested 0.33 package reports public domain; retain its packaged notices. |
 
-These libraries are installed as dependencies, rather than copied into this
-source tree. For redistributed application packages, keep their notices and
-provide corresponding source/build information where their terms require it.
-Do not assume dynamic linking removes the dependency's license requirements.
+The private Unicorn build is prepared by `bindings/backend.py` from the exact
+2.1.4 source archive, SHA256
+`ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4`.
+The build records source/patch identity in `build/unicorn-private/backend.json`
+and the native `sim_backend_identity()` API. It adds named stopped-M33 state
+access, restores M-profile FP and M33 PPB permission checking, and supplies the
+RP2350 SAU/IDAU and bus-security hooks; installed Unicorn libraries
+are not modified. Native symbols are kept private so the Python probe library
+and application cannot accidentally share backend state.
+
+Redistributors of the statically linked engine must provide corresponding
+Unicorn source, notices and these patch/build sources under the engine's GPL
+terms. The helper's verified source cache contains the full upstream source and
+notices for that purpose; the wheel alone is not a corresponding-source offer.
+Other libraries above remain separately installed dependencies. Preserve their
+notices and source/build information where their terms require it.
 
 ## Bundled firmware and drivers
 
@@ -66,3 +78,11 @@ recorded in [the catalog](python/rp2040_sim/assets/sdk-examples.json). Neither
 source tree is included in the simulator wheel. If you redistribute ELF files
 you build, preserve the upstream example, SDK, Newlib and compiler-runtime notices
 applicable to those binaries.
+
+## Pico examples acceptance sources
+
+`firmware/rp2350_phase3/upstream/` includes unmodified Raspberry Pi Pico
+examples at commit `4c3a3dc0196dd426fddd709616d0da984e027bab` (`sdk-2.2.0`).
+Copyright Raspberry Pi (Trading) Ltd., BSD-3-Clause. The full license is in
+`firmware/rp2350_phase3/upstream/LICENSE.TXT`; file hashes are in
+`firmware/rp2350_phase3/upstream/provenance.json`.

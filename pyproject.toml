@@ -1,5 +1,5 @@
 [build-system]
-requires = ["setuptools>=77", "wheel", "cffi>=1.17,<3", "unicorn==2.1.4"]
+requires = ["setuptools>=77", "wheel", "cffi>=1.17,<3", "unicorn==2.1.4", "cmake>=3.25,<5", "ninja>=1.11,<2"]
 build-backend = "setuptools.build_meta"
 
 [project]

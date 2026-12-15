@@ -53,7 +53,9 @@ TOOL_HELP = {
 }
 
 SDK_SETUP_HELP = (
-    'Select the SDK and local build tools used for Pico SDK 2.2.0 / RP2040 projects. '
+    'Select the SDK and local build tools used for Pico SDK 2.2.0 projects on the selected board. '
+    'Pico 2 uses the Arm Secure SDK shortcut with upstream GPIO and VFP/DCP math defaults and USB stdio disabled. '
+    'It runs SDK startup without a real ROM; authentic flash boot remains a separate support gate. '
     'Each field has its own ? explanation. Empty tool fields use automatic discovery.\n\n'
     'Recheck reports which local tools were found. Apply saves these choices without resetting the running chip. '
     'Apply + Reconfigure also runs CMake for the attached SDK project.\n\n'
@@ -128,14 +130,15 @@ class ProbeTask(QObject):
     done = Signal(object)
     finished = Signal()
 
-    def __init__(self, options):
+    def __init__(self, options, target=None):
         super().__init__()
         self.options = options
+        self.target = target
 
     @Slot()
     def run(self):
         try:
-            result = ToolchainProfile.discover(**self.options)
+            result = ToolchainProfile.discover(**self.options, target=self.target)
         except Exception as error:
             result = str(error)
         self.done.emit(result)
@@ -302,7 +305,7 @@ class SetupDialog(QDialog):
         self.recheck.setEnabled(False)
         self.result.setPlainText('Checking local SDK, ARM/Newlib, CMake, Make and host compilers…')
         self.thread = QThread(self.window)
-        self.task = ProbeTask(self.options())
+        self.task = ProbeTask(self.options(), self.window.project.target)
         self.task.moveToThread(self.thread)
         self.thread.started.connect(self.task.run)
         self.task.done.connect(self.checked)
@@ -526,7 +529,7 @@ class SdkWorkflow:
     def update_sdk_enabled(self):
         if not hasattr(self, 'sdk_controls'):
             return
-        enabled = self.project.target.execution_supported and self.build_thread is None and not self.busy
+        enabled = self.build_thread is None and not self.busy
         for widget in (self.sdk_configure_button, self.sdk_detach_button, self.sdk_target, self.sdk_configuration, self.sdk_source):
             widget.setEnabled(enabled)
 
@@ -686,9 +689,6 @@ class SdkWorkflow:
     def start_sdk_job(self, build):
         if not self.project.sdk_project or self.busy or self.build_thread is not None:
             return
-        if not self.project.target.execution_supported:
-            self.error('SDK builds for Pico 2 are unavailable in this phase.')
-            return
         spec = deepcopy(self.project.sdk_project)
         spec.root = str(self.project.resolve(spec.root).resolve())
         self.sdk_generation += 1
@@ -696,10 +696,10 @@ class SdkWorkflow:
         self.sdk_job_log = ''
         timeouts = {key: timeout_setting(self.settings, key, default)
                     for key, default in [('configure_timeout', 120), ('build_timeout', 300)]}
-        from ..images import B2_SHA256
+        from ..images import rom_sha256
         self.build_task = SdkTask(spec, self.tool_options(), self.sdk_session, self.sdk_generation, build, timeouts,
                                   target=self.project.target, startup=self.project.build_mode,
-                                  rom_sha256=B2_SHA256 if self.project.build_mode == 'rom' else '')
+                                  rom_sha256=rom_sha256(self.project.target) if self.project.build_mode == 'rom' else '')
         self.build_thread = QThread(self)
         self.build_task.moveToThread(self.build_thread)
         self.build_thread.started.connect(self.build_task.run)
@@ -733,10 +733,10 @@ class SdkWorkflow:
             self.logs.appendPlainText(f'Configured {len(builder.targets)} executable targets. Select a target, then Build + Load.')
             return
         self.assistance.compiled_project(self.sdk_job_log, result.manifest)
-        from ..images import B2_SHA256
+        from ..images import rom_sha256
         if (not result.manifest.verified or not result.manifest.current() or
                 not result.manifest.matches_target(self.project.target, startup=self.project.build_mode,
-                    rom_sha256=B2_SHA256 if self.project.build_mode == 'rom' else '')):
+                    rom_sha256=rom_sha256(self.project.target) if self.project.build_mode == 'rom' else '')):
             self.logs.appendPlainText('Build inputs changed or could not be verified. Rebuild before loading.\n' + '\n'.join(result.manifest.reasons))
             return
         startup = self.project.build_mode
@@ -784,7 +784,7 @@ class SdkWorkflow:
             'preserves the current circuit, so check its wiring against the listed circuit requirements.\n\n'
             'Open attaches the unchanged upstream source project and selects the target and startup mode for '
             'the next build. It does not configure, compile or run firmware. Use Configure, then F7 / Build + Load, '
-            'then F5 / Run. ROM startup also needs the prepared B2 ROM.\n\n'
+            'then F5 / Run. ROM startup also needs the prepared B2 (Pico) or A2 (Pico 2) ROM.\n\n'
             'Prepare the verified example sources explicitly from the repository root with '
             '.venv/bin/python tools/prepare_sdk_examples.py --download, or set PICO_EXAMPLES_PATH to an unchanged '
             'prepared source tree. The example sources and Pico SDK are separate prerequisites. '

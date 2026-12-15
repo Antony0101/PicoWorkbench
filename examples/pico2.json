@@ -4,7 +4,7 @@
   "arm_profile": "rp2350-arm-s",
   "name": "Pico 2 Arm project",
   "builtin": "",
-  "source_text": "/* Pico 2 / RP2350A, Arm Secure direct-load project.\n * This source is saved as an editable starter. The Phase 1 simulator supports\n * project metadata only; RP2350 execution arrives with the M33 preview.\n */\ntypedef unsigned int u32;\n\nvoid reset_handler(void);\n\n__attribute__((section(\".vectors\"), used))\nconst u32 vectors[] = {0x20082000u, (u32)reset_handler};\n\nvoid reset_handler(void) {\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "source_text": "/* Experimental Pico 2 / RP2350A Arm Secure direct-load preview.\n * Core 0 toggles GP25 every 250 ms and prints to UART0 from TIMER0 IRQ0.\n * No SDK startup, ROM boot or core-1 launch is required.\n */\ntypedef unsigned int u32;\n#define REG(a) (*(volatile u32 *)(a))\n#define SIO 0xd0000000u\n#define TIMER0 0x400b0000u\nvoid reset_handler(void);\nvoid timer_handler(void);\n__attribute__((section(\".vectors\"), used))\nconst u32 vectors[68] = {\n    [0] = 0x20082000u, [1] = (u32)reset_handler, [16] = (u32)timer_handler\n};\nvolatile u32 ticks;\nvoid timer_handler(void) {\n    REG(TIMER0 + 0x3c) = 1;\n    ticks++;\n    REG(SIO + 0x28) = 1u << 25;\n    const char *text = \"Pico 2 timer tick\\n\";\n    while (*text) REG(0x40070000u) = (u32)*text++;\n    REG(TIMER0 + 0x10) = REG(TIMER0 + 0x28) + 250000u;\n}\nvoid reset_handler(void) {\n    REG(0x40028000u + 25 * 8 + 4) = 5;\n    REG(0x40038000u + 4 + 25 * 4) = 0x56;\n    REG(SIO + 0x38) = 1u << 25;\n    REG(0x40070030u) = 0x101;\n    REG(0x4010801cu) = 12;\n    REG(0x40108018u) = 1;\n    REG(0xe000e100u) = 1;\n    REG(TIMER0 + 0x40) = 1;\n    REG(TIMER0 + 0x10) = REG(TIMER0 + 0x28) + 250000u;\n    for (;;) __asm volatile(\"wfi\");\n}\n",
   "clock_hz": 1000000,
   "startup": "direct",
   "firmware": "",
@@ -17,7 +17,7 @@
       "kind": "led",
       "x": 620,
       "y": 180,
-      "label": "GP25 \u00b7 execution planned",
+      "label": "GP25 \u00b7 timer blink",
       "address": 72
     }
   ],

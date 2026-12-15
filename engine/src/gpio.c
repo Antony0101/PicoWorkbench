@@ -172,5 +172,8 @@ void sim_gpio_reset(sim_t *s) {
 int sim_connect_gpio(sim_t *s, uint32_t pin, uint32_t net) {
     if (!s || pin >= 30 || net >= 30) return -1;
     if (sim_require_execution(s, "GPIO connections")) return -1;
-    s->net[pin] = net; sim_gpio_resolve(s); return 0;
+    s->net[pin] = net;
+    if (sim_is_rp2350(s)) sim_rp2350_gpio_resolve(s);
+    else sim_gpio_resolve(s);
+    return 0;
 }

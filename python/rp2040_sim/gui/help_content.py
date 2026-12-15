@@ -86,7 +86,8 @@ CONTROLS = {
         'Use this for the bundled low-level register examples.\n\n'
         'SDK shortcut: C using Pico SDK startup and usually main(). It skips the physical ROM/boot2 boot path and uses the supported SDK startup profile. '
         'Edited SDK sources need the local SDK/toolchain.\n\n'
-        'ROM boot: execute the prepared official B2 ROM and the firmware’s boot2 stage. This needs the correct local ROM and a compatible flash/UF2/ELF image. '
+        'ROM boot: execute the prepared official ROM for the selected chip. Pico uses B2 and boot2; Pico 2 uses A2 and a validated ordinary Arm Secure PICOBIN image. '
+        'This needs the matching local ROM and a compatible flash/UF2/ELF image. Signed, encrypted, partitioned and standalone Non-secure RP2350 images are unavailable. '
         'The MicroPython profile uses ROM boot.\n\n'
         'Changing modes does not convert reset_handler() into main(), add vectors, or install missing tools. See Help → ROM and compiler setup or Pico SDK setup.'),
     'build': ('Build and load / Run Python',
@@ -101,7 +102,7 @@ CONTROLS = {
         'This is useful for watching LEDs, waveforms and inter-core activity. It does not change the functional CPU clock, register configuration or event timestamps. '
         'Heavy workloads can run slower than the selected target. Pausing and stepping remain available.'),
     'clock': ('Functional CPU clock',
-        'This is the simulator’s approximate instruction-timing clock, in hertz, from 1,000 to 133,000,000 Hz. It is not a cycle-accurate measurement of an RP2040.\n\n'
+        'This is the simulator’s approximate instruction-timing clock, in hertz, from 1,000 to 133,000,000 Hz on Pico or 150,000,000 Hz on Pico 2. Timing is functional rather than cycle accurate.\n\n'
         'One executed instruction on either core advances one aggregate timing tick. When both cores are busy they share that rate. '
         'The clock also determines how functional timing advances relative to timers and modeled peripherals.\n\n'
         'Apply + Reset commits the value and restarts the chip, clearing execution state and breakpoints. Merely typing a value does not apply it. '
@@ -125,16 +126,20 @@ CONTROLS = {
     'memory': ('Memory address and inspection',
         'Enter the address of the first byte to inspect, then choose Inspect 128 bytes. Use a 0x prefix for hexadecimal, for example 0x20000000 for the start of SRAM. '
         'Plain digits are parsed as decimal. The display shows bytes and their addresses; it does not edit memory.\n\n'
-        'Useful RP2040 regions: SRAM starts at 0x20000000; mapped flash starts at 0x10000000. The last SRAM byte is 0x20041FFF. '
+        'SRAM starts at 0x20000000 and mapped flash at 0x10000000 on both boards. The last SRAM byte is 0x20041FFF on Pico or 0x20081FFF on Pico 2. '
         'Boot ROM access depends on the active startup mode and loaded ROM. Unsupported or unmapped regions produce a diagnostic.\n\n'
         'Reads are side-effect-free debug peeks: inspecting FIFO registers does not consume their data. Choose Inspect again to refresh the display, or pause first for a stable snapshot.'),
     'adc': ('ADC input samples',
         'Each slider supplies a simulated 12-bit ADC sample, from 0 to 4095, for ADC0–ADC3 on GPIO26–GPIO29. '
+        'ADC4 supplies the internal temperature sensor’s raw sample; it is not a temperature in degrees. '
+        'Pico 2 firmware must configure external pins for analog input and enable the temperature sensor before sampling ADC4. '
         'For example, 2048 is about halfway through the numeric input range.\n\n'
         'Firmware sees this value when it uses the modeled ADC. The slider does not directly change your C variables or automatically connect an analog circuit. '
         'Use it to test sensors, thresholds and ADC-dependent logic while the program runs.'),
     'pwm': ('PWM frequency and duty cycle',
         'This read-only table summarizes the configured PWM slices. Hz is the derived functional frequency; A % and B % show the output duty cycle for each channel.\n\n'
+        'Pico 2 has twelve slices and two wrap IRQ outputs. Phase-correct mode doubles the period; DIV=0 encodes divide-by-256. '
+        'Only slices 0–7 have GPIO outputs on RP2350A. CC/TOP updates while running take effect at the next wrap, so the table can show a pending configuration.\n\n'
         'Your firmware programs the PWM registers. This table reports that configuration rather than overriding it. '
         'The simulator uses approximate functional timing; it does not solve electrical LED brightness or analog waveforms.'),
     'serial': ('Serial UART and MicroPython REPL',

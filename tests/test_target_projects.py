@@ -21,7 +21,8 @@ def test_chip_and_board_geometry_are_explicit_and_immutable():
     assert (pico2.irq_count, pico2.irq_banks, pico2.pwm_slices, pico2.pio_blocks,
             pico2.dma_channels, pico2.dma_irq_count, pico2.timer_count) == (52, 2, 12, 3, 16, 4, 2)
     assert pico.gpio_count == pico2.gpio_count == 30
-    assert pico.execution_supported and not pico2.execution_supported
+    assert pico.execution_supported and pico2.execution_supported
+    assert pico2.model_version == 13 and pico2.startup_modes == ('direct', 'sdk', 'rom')
     assert pico.identity != pico2.identity
     with pytest.raises(FrozenInstanceError):
         pico2.flash_size = pico.flash_size

@@ -380,7 +380,9 @@ class Workspace:
         layout.addWidget(QLabel('Choose an example, then use Run or Build / Run Python.'))
         choices = QListWidget()
         examples = [('C blink + button', self.new_project),
-                    ('Pico 2 Arm project · edit only', lambda: self.replace_document(Project.for_board('pico2'))),
+                    ('Pico 2 Arm direct-load C', lambda: self.replace_document(Project.for_board('pico2'))),
+                    ('Pico 2 SDK blink · build required', lambda: self.replace_document(Project.pico2_sdk())),
+                    ('Pico 2 SDK UART · build required', lambda: self.replace_document(Project.pico2_sdk(uart=True))),
                     ('MicroPython · UART REPL', self.new_micropython),
                     ('C OLED + plotter dashboard', lambda: self.new_dashboard()),
                     ('MicroPython OLED + plotter dashboard', lambda: self.new_dashboard(True)),
@@ -391,8 +393,10 @@ class Workspace:
         choices.setCurrentRow(0)
         choices.setAccessibleName('Example projects')
         example_help = ('Choose a starter circuit and source program. C blink, buses, PIO, DMA and two-core demos include compiled firmware, so they can run without a compiler.\n\n'
-                        'Pico 2 Arm creates an editable target-specific project with source and linker files. Its execution support is not implemented yet; no RP2040 firmware is reused.\n\n'
-                        'MicroPython and real ROM boot need the prepared local B2 ROM. Editing C requires ARM GCC; SDK C builds also need the SDK tools.\n\n'
+                        'Pico 2 Arm creates a direct-load C project. Press F7 to build with ARM GCC, then F5 to run its GPIO25/timer/UART starter. '
+                        'Pico 2 SDK examples use the SDK 2.2.0 shortcut with upstream GPIO and VFP/DCP math defaults. SDK setup and ARM GCC are required. '
+                        'Both Arm cores, PIO, DMA, common peripherals, SAU/MPU protection and ordinary A2 flash boot are available. Pico 2 MicroPython remains a later milestone.\n\n'
+                        'Pico ROM projects need B2; Pico 2 ROM projects need A2. Editing C requires ARM GCC; SDK C builds also need the SDK tools.\n\n'
                         'Opening a starter replaces the current project after the normal save and modified-flash checks. '
                         'Open starts the selected example; Cancel keeps your current work. Ctrl+S saves the new project in a folder.')
         set_help(choices, 'Starter examples', example_help)
@@ -442,9 +446,9 @@ class Workspace:
                 'This does not compile the source, save the whole circuit, or write a file into the simulated Pico. Ctrl+S saves the project folder.'),
             'Load firmware ELF / UF2…': ('Load compiled firmware',
                 'Select an already built firmware image. Choose the file-dialog startup filter to match it: direct-load ELF, SDK ELF shortcut, or ROM boot with a compatible UF2, flash binary or ELF. '
-                'ROM boot requires the prepared B2 ROM. Loading replaces the running image after modified-flash checks; the source buffer is preserved.'),
-            'Select B2 boot ROM…': ('Select the B2 boot ROM',
-                'Choose the official, validated RP2040 B2 ROM binary used by ROM boot and MicroPython. The app checks its hash; arbitrary ROM versions are rejected. '
+                'ROM boot requires the prepared B2 (Pico) or A2 (Pico 2) ROM. Loading replaces the running image after modified-flash checks; the source buffer is preserved.'),
+            'Select boot ROM…': ('Select the target boot ROM',
+                'Choose the official RP2040 B2 or RP2350 A2 ROM binary matching the selected board. The app checks its hash; arbitrary ROM versions are rejected. '
                 'Bundled direct-load C examples do not require this ROM. Help → ROM and compiler setup describes preparation.'),
             'Export flash image…': ('Export runtime flash',
                 'Save the simulated chip’s flash bytes as a host binary. This preserves MicroPython filesystem changes and firmware flash programming. '
@@ -484,7 +488,8 @@ class Workspace:
     def show_setup(self):
         from PySide6.QtWidgets import QMessageBox
         QMessageBox.information(self, 'ROM and compiler setup',
-            'Bundled C demos run without a compiler. MicroPython and ROM projects require the official local B2 ROM.\n\n'
-            'From this checkout:\n.venv/bin/python tools/prepare_bootrom.py\n\n'
-            'Select an existing ROM through File → Select B2 boot ROM. C editor builds need ARM GCC; SDK projects also need the pinned SDK.\n\n'
-            'See docs/boot.md, docs/sdk-startup.md and docs/micropython.md. Setup never downloads automatically.')
+            'Bundled Pico C demos run without a compiler. ROM startup requires a local ROM matching the board.\n\n'
+            'Pico / RP2040 B2:\n.venv/bin/python tools/prepare_bootrom.py\n\n'
+            'Pico 2 / RP2350 A2:\n.venv/bin/python tools/prepare_rp2350_bootrom.py\n\n'
+            'Select an existing ROM through File → Select boot ROM. C editor builds need ARM GCC; SDK projects also need the pinned SDK.\n\n'
+            'See docs/boot.md, docs/rp2350-phase7.md and docs/sdk-startup.md. Setup never downloads automatically.')

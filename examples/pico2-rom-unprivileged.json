@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 A2 ROM boot + Secure user mode",
+  "builtin": "",
+  "source_text": "/* Secure Thread mode demo: an MPU region excludes user code, SVC performs a\n * privileged write, and MemManage skips a denied user store without side\n * effects. A second SVC promotes Thread mode for reporting. */\n#if defined(PICO_RP2350)\n#include <stdio.h>\n#include \"pico/stdlib.h\"\n#include \"hardware/exception.h\"\n#endif\ntypedef unsigned int u32;\n#define REG(a) (*(volatile u32 *)(a))\nvolatile u32 protected_words[8] __attribute__((aligned(32)));\nvolatile u32 service_calls, service_exception, user_control, resumed_control;\nvolatile u32 fault_count, fault_cfsr, fault_address, before_store, after_store;\nvoid svc_handler(void); void mem_handler(void);\nstatic u32 control(void) { u32 value; __asm volatile(\"mrs %0,control\":\"=r\"(value)); return value; }\n__attribute__((used,noinline)) void on_svc(u32 *frame) {\n    service_calls++;\n    __asm volatile(\"mrs %0,ipsr\":\"=r\"(service_exception));\n    unsigned number=*(const unsigned char *)(frame[6]-2);\n    if (number==0) protected_words[0]=0x55667788;\n    else if (number==1) {\n        u32 value=control()&~1u;\n        __asm volatile(\"msr control,%0;isb\"::\"r\"(value):\"memory\");\n    }\n}\n__attribute__((used,noinline)) void on_memmanage(u32 *frame) {\n    fault_count++; fault_cfsr=REG(0xe000ed28u); fault_address=REG(0xe000ed34u);\n    before_store=protected_words[0];\n    unsigned first=*(const unsigned short *)frame[6];\n    frame[6]+=(first&0xf800)>=0xe800 ? 4 : 2; /* skip the denied store */\n}\n__attribute__((naked)) void svc_handler(void) {\n    __asm volatile(\"tst lr,#4;ite eq;mrseq r0,msp;mrsne r0,psp;b on_svc\");\n}\n__attribute__((naked)) void mem_handler(void) {\n    __asm volatile(\"tst lr,#4;ite eq;mrseq r0,msp;mrsne r0,psp;b on_memmanage\");\n}\nstatic void region(u32 n,u32 base,u32 limit) {\n    REG(0xe000ed98u)=n; REG(0xe000ed9cu)=base; REG(0xe000eda0u)=limit;\n}\nstatic void demo(void) {\n#if defined(PICO_RP2350)\n    stdio_init_all();\n    exception_set_exclusive_handler(SVCALL_EXCEPTION,svc_handler);\n    exception_set_exclusive_handler(MEMMANAGE_EXCEPTION,mem_handler);\n#else\n    REG(0x40070030u)=0x101;\n#endif\n    REG(0x400280ccu)=5; REG(0x40038068u)=0x56; REG(0xd0000038u)=1u<<25;\n    protected_words[0]=0x11223344;\n    REG(0xe000ed24u)|=1u<<16;\n    REG(0xe000edc0u)=0xff;\n    u32 at=(u32)protected_words;\n    region(0,0x10000006u,0x103fffe1u);  /* flash: user RO executable */\n    if (at>0x20000000u) region(1,0x20000002u,(at-32)|1u);\n    region(2,at|1u,at|1u);             /* protected block: privileged RW, XN */\n    region(3,(at+32)|2u,0x20081fe1u);  /* user RW, SDK RAM functions executable */\n    REG(0xe000ed94u)=5;\n    __asm volatile(\"dsb;isb\":::\"memory\");\n    u32 value=control()|1;\n    __asm volatile(\"msr control,%0;isb\"::\"r\"(value):\"memory\");\n    __asm volatile(\"svc #0\":::\"memory\"); /* privileged service, returns user */\n    user_control=control();\n    protected_words[0]=0xaabbccdd;      /* MemManage: blocked, then skipped */\n    resumed_control=control();\n    __asm volatile(\"svc #1\":::\"memory\"); /* privileged handler promotes Thread */\n    after_store=protected_words[0];\n    if (service_calls==2 && service_exception==11 && (user_control&1) &&\n        (resumed_control&1) && !(control()&1) && fault_count==1 &&\n        fault_cfsr==0x82 && before_store==0x55667788 && after_store==before_store)\n        REG(0xd0000018u)=1u<<25;\n#if defined(PICO_RP2350)\n    printf(\"User MPU: SVC=%lu faults=%lu CFSR=%08lx value=%08lx\\n\",\n        (unsigned long)service_calls,(unsigned long)fault_count,\n        (unsigned long)fault_cfsr,(unsigned long)after_store);\n#else\n    const char *text=\"Unprivileged MPU + SVC recovered\\n\";\n    while (*text) REG(0x40070000u)=(u32)*text++;\n#endif\n    __asm volatile(\"bkpt #0\"); for (;;) __asm volatile(\"wfi\");\n}\n#if defined(PICO_RP2350)\nint main(void) { demo(); }\n#else\nvoid reset_handler(void);\n__attribute__((section(\".vectors\"),used)) const u32 vectors[68]={\n    [0]=0x20082000u,[1]=(u32)reset_handler,[4]=(u32)mem_handler,[11]=(u32)svc_handler};\nvoid reset_handler(void) { demo(); }\n#endif\n",
+  "clock_hz": 150000000,
+  "startup": "rom",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "User MPU + SVC recovered",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "User protection GP25",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

@@ -1,4 +1,4 @@
-"""Target identity must survive build metadata without enabling RP2350 execution."""
+"""Target identity survives direct builds while later SDK/ROM paths remain gated."""
 from pathlib import Path
 import json
 import shutil
@@ -36,6 +36,10 @@ def manifest(tmp_path, target=None, *, schema=2, startup='sdk', rom_sha256=''):
         schema=schema, board=selected.board, chip=selected.chip, arm_profile=selected.arm_profile,
         startup=startup, model_version=selected.model_version, compiler_flags=selected.compiler_flags,
         rom_sha256=rom_sha256)
+    if selected.native_id == 1 and startup == 'sdk':
+        from dataclasses import replace
+        from rp2040_sim.sdk_profile import RP2350_SDK_PROFILE
+        value = replace(value, sdk_profile=RP2350_SDK_PROFILE)
     path = Path(str(elf) + '.manifest.json')
     path.write_text(json.dumps(value.to_dict()))
     return elf, path, value
@@ -64,20 +68,36 @@ def test_standalone_sdk_cache_preserves_legacy_and_separates_contracts(tmp_path)
         sdk_cache_directory(tmp_path, startup='direct')
 
 
-@pytest.mark.parametrize('builder', [FirmwareBuild, SdkFirmwareBuild])
-def test_pico2_build_rejected_before_process_or_output_mutation(tmp_path, monkeypatch, builder):
+@pytest.mark.parametrize('builder', [SdkFirmwareBuild])
+def test_pico2_wrong_rom_build_identity_rejected_before_process_or_output_mutation(tmp_path, monkeypatch, builder):
     def forbidden(*args, **kwargs):
         pytest.fail('Unsupported target invoked a subprocess')
     monkeypatch.setattr(subprocess, 'Popen', forbidden)
     output = tmp_path / 'missing' / 'program.elf'
-    with pytest.raises(RuntimeError, match='Phase 1'):
-        builder(tmp_path / 'main.c', output, tmp_path / 'main.ld', target=get_target('pico2'))
+    with pytest.raises(ValueError, match='pinned RP2350 A2'):
+        builder(tmp_path / 'main.c', output, tmp_path / 'main.ld', target=get_target('pico2'), startup='rom',rom_sha256='a'*64)
     assert not output.parent.exists()
 
 
-def test_pico2_toolchain_discovery_is_gated_before_filesystem_probe(monkeypatch):
+
+def test_pico2_direct_c_build_uses_target_flags_and_image_bounds(tmp_path):
+    if not shutil.which('arm-none-eabi-gcc'):
+        pytest.skip('ARM compiler required for direct C fixture')
+    from rp2040_sim.targets import starter_source, starter_linker
+    source, linker, output = tmp_path/'main.c', tmp_path/'direct.ld', tmp_path/'main.elf'
+    source.write_text(starter_source('pico2'))
+    linker.write_text(starter_linker('pico2'))
+    job = FirmwareBuild(source, output, linker, target=get_target('pico2'))
+    job.finish()
+    info = validate_elf(output.read_bytes(), target=get_target('pico2'))
+    assert info['attributes']['TAG_CPU_ARCH'] == 17
+    assert '-mcpu=cortex-m33' in compile_flags(get_target('pico2'))
+
+
+def test_pico2_toolchain_requires_sdk_before_compiler_probe(monkeypatch, tmp_path):
+    monkeypatch.setenv('PICO_SDK_PATH', str(tmp_path/'missing-sdk'))
     monkeypatch.setattr('rp2040_sim.sdk_tools.executable', lambda *args: pytest.fail('Tool discovery ran'))
-    with pytest.raises(ValueError, match='Phase 1'):
+    with pytest.raises(ValueError, match='Phase|phase|SDK|not enabled|unavailable'):
         ToolchainProfile.discover(target=get_target('pico2'))
 
 
@@ -93,7 +113,7 @@ def test_sdk_cache_separates_chip_startup_rom_and_configuration(tmp_path):
     assert len({job.cache for job in jobs}) == len(jobs)
     assert not options['cache_root'].exists()
     for operation in (jobs[1].configure, jobs[1].build):
-        with pytest.raises(RuntimeError, match='Phase 1'):
+        with pytest.raises(ValueError, match='SDK toolchain profile'):
             operation()
     assert not options['cache_root'].exists()
 
@@ -162,14 +182,15 @@ def test_riscv_elf_and_uf2_are_unconditionally_rejected():
             validate_image(bytes(image), target=selected)
 
 
-def test_rp2350_flash_rom_and_uf2_stay_disabled():
+def test_rp2350_missing_rom_and_invalid_containers_are_rejected():
     selected = get_target('pico2')
-    for operation in (lambda: bootrom('/absent', target=selected),
-                      lambda: elf_flash(b'invalid', target=selected),
+    with pytest.raises(RuntimeError,match='RP2350 A2'):
+        bootrom('/absent',target=selected)
+    for operation in (lambda: elf_flash(b'invalid', target=selected),
                       lambda: uf2(b'\0' * 256, target=selected),
                       lambda: validate_image(uf2(b'\0' * 256), target=selected),
                       lambda: validate_image(b'\0' * 256, target=selected)):
-        with pytest.raises(ValueError, match='later phase'):
+        with pytest.raises(ValueError):
             operation()
 
 

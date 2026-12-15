@@ -1,10 +1,15 @@
 /* Shared SIO synchronization and a direct-load core-1 launch protocol shim. */
 #include "sim_internal.h"
+#include "rp2350.h"
 #include <string.h>
 
 static uint32_t fifo_status(sim_t *s, unsigned core) {
     return s->fifo[core].errors | (s->fifo[core].count ? 1 : 0) |
         (s->fifo[1 - core].count < 8 ? 2 : 0);
+}
+static uint32_t ns_fifo_status(sim_t *s,unsigned core) {
+    return s->ns_fifo[core].errors|(s->ns_fifo[core].count ? 1 : 0)|
+        (s->ns_fifo[1-core].count<8 ? 2 : 0);
 }
 
 static void push(core_fifo_t *f, uint32_t value) { f->words[(f->head + f->count++) % 8] = value; }
@@ -28,27 +33,36 @@ static void divide(core_t *c, bool signed_division) {
 
 void sim_multicore_reset(sim_t *s) {
     memset(s->fifo, 0, sizeof(s->fifo));
+    memset(s->ns_fifo,0,sizeof(s->ns_fifo));
+    memset(s->ns_doorbells,0,sizeof(s->ns_doorbells));
+    memset(s->ns_spinlock_owner,0,sizeof(s->ns_spinlock_owner));
+    s->ns_spinlocks=0;s->rom_dirty=false;
     memset(s->spinlock_owner, 0, sizeof(s->spinlock_owner));
     memset(s->boot_words, 0, sizeof(s->boot_words));
+    memset(s->doorbells, 0, sizeof(s->doorbells));
     s->spinlocks = s->proc1_on = s->proc1_off = s->boot_stage = 0;
     s->boot_pending = s->core1_reset_pending = s->boot_notify = false;
 }
 
 uint32_t sim_multicore_irq(sim_t *s, unsigned core) {
+    if (sim_is_rp2350(s)) return (fifo_status(s, core) & 13 ? 1u << 25 : 0) |
+                                (s->doorbells[core] ? 1u << 26 : 0) |
+                                (ns_fifo_status(s,core)&13 ? 1u<<27 : 0) |
+                                (s->ns_doorbells[core] ? 1u<<28 : 0);
     return fifo_status(s, core) & 13 ? 1u << (15 + core) : 0;
 }
 
 static bool launch_valid(sim_t *s) {
     uint32_t vtor = s->boot_words[3], sp = s->boot_words[4], entry = s->boot_words[5];
-    bool vectors = (vtor >= FLASH_BASE && (uint64_t)vtor + 4 <= FLASH_BASE + FLASH_SIZE) ||
-                   (vtor >= RAM_BASE && (uint64_t)vtor + 4 <= RAM_BASE + RAM_SIZE);
+    bool vectors = (vtor >= FLASH_BASE && (uint64_t)vtor + 4 <= FLASH_BASE + s->target->caps.flash_size) ||
+                   (vtor >= RAM_BASE && (uint64_t)vtor + 4 <= RAM_BASE + s->target->caps.ram_size);
     bool executable = false;
     for (unsigned i = 0; i < s->segment_count; i++) {
         segment_t seg = s->segments[i];
         if ((seg.flags & 1) && (entry & ~1u) >= seg.start &&
             (uint64_t)(entry & ~1u) + 2 <= (uint64_t)seg.start + seg.size) executable = true;
     }
-    if (!vectors || (vtor & 255) || (sp & 3) || sp <= RAM_BASE || sp > RAM_BASE + RAM_SIZE ||
+    if (!vectors || (vtor & (sim_is_rp2350(s) ? 511 : 255)) || (sp & 3) || sp <= RAM_BASE || sp > RAM_BASE + s->target->caps.ram_size ||
         !(entry & 1) || !executable) {
         sim_fail(s, "Invalid core 1 launch: VTOR=0x%08x SP=0x%08x entry=0x%08x", vtor, sp, entry);
         return false;
@@ -60,7 +74,7 @@ static bool launch_valid(sim_t *s) {
 void sim_multicore_service(sim_t *s) {
     if (s->core1_reset_pending) {
         s->core1_reset_pending = false;
-        if (sim_cpu_init_core(s, 1, FLASH_BASE, 0, 0)) return;
+        if (sim_is_rp2350(s) ? sim_m33_init_core(s, 1, FLASH_BASE, 0, 0) : sim_cpu_init_core(s, 1, FLASH_BASE, 0, 0)) return;
     }
     if (s->proc1_off || s->core[1].launched) return;
     if (s->boot_notify) {
@@ -90,23 +104,34 @@ void sim_multicore_service(sim_t *s) {
     }
     if (s->boot_pending) {
         s->boot_pending = false;
-        if (launch_valid(s)) sim_cpu_init_core(s, 1, s->boot_words[3], s->boot_words[4], s->boot_words[5]);
+        if (launch_valid(s)) {
+            if (sim_is_rp2350(s)) sim_m33_init_core(s, 1, s->boot_words[3], s->boot_words[4], s->boot_words[5]);
+            else sim_cpu_init_core(s, 1, s->boot_words[3], s->boot_words[4], s->boot_words[5]);
+        }
     }
 }
 
 uint32_t sim_multicore_read(sim_t *s, uint32_t a, bool peek, bool *found) {
     *found = true;
     unsigned core = s->active_core;
-    core_fifo_t *f = &s->fifo[core];
-    if (a >= 0xd0000000u && a < 0xd0001000u) {
-        unsigned off = a - 0xd0000000u;
-        if (off == 0x50) return fifo_status(s, core);
+    bool ns=sim_is_rp2350(s) && sim_rp2350_sio_ns(s,a,peek);
+    core_fifo_t *f = ns ? &s->ns_fifo[core] : &s->fifo[core];
+    uint32_t *locks=ns ? &s->ns_spinlocks : &s->spinlocks;
+    uint32_t *bells=ns ? s->ns_doorbells : s->doorbells;
+    if ((a >= 0xd0000000u && a < 0xd0001000u) || (sim_is_rp2350(s) && a>=0xd0020000u && a<0xd0021000u)) {
+        unsigned off = a&0xfff;
+        if (off == 0x50) return ns ? ns_fifo_status(s,core) : fifo_status(s, core);
         if (off == 0x54) return 0;
         if (off == 0x58) {
             if (!f->count) { if (!peek) f->errors |= 8; return 0; }
             return peek ? f->words[f->head] : pop(f);
         }
-        if (off == 0x5c) return s->spinlocks;
+        if (off == 0x5c) return *locks;
+        if (sim_is_rp2350(s)) {
+            if (off == 0x180 || off == 0x184) return bells[1-core];
+            if (off == 0x188 || off == 0x18c) return bells[core];
+            if (off >= 0x60 && off < 0x100) { *found = false; return 0; }
+        }
         core_t *c = &s->core[core];
         if (off == 0x60 || off == 0x68) return c->dividend;
         if (off == 0x64 || off == 0x6c) return c->divisor;
@@ -116,17 +141,22 @@ uint32_t sim_multicore_read(sim_t *s, uint32_t a, bool peek, bool *found) {
         if (off >= 0x100 && off < 0x180) {
             unsigned lock = (off - 0x100) / 4;
             uint32_t bit = 1u << lock;
-            if (s->spinlocks & bit) return 0;
-            if (!peek) { s->spinlocks |= bit; s->spinlock_owner[lock] = core + 1; }
+            if (*locks & bit) return 0;
+            if (!peek) {
+                *locks |= bit;
+                if (ns) s->ns_spinlock_owner[lock]=core+1;
+                else s->spinlock_owner[lock]=core+1;
+            }
             return bit;
         }
     }
-    if ((a & ~0x3fffu) == 0x40010000u) {
+    if ((a & ~0x3fffu) == (sim_is_rp2350(s) ? 0x40018000u : 0x40010000u)) {
         switch (a & 0xfff) {
         case 0: return s->proc1_on;
         case 4: return s->proc1_off;
         case 8: return 0;
-        case 12: return 0x8000u | (s->proc1_off ? 0 : 0x10000u);
+        case 12: return sim_is_rp2350(s) ? 0xffffffu | (s->proc1_off ? 0 : 0x1000000u) :
+                                         0x8000u | (s->proc1_off ? 0 : 0x10000u);
         }
     }
     *found = false; return 0;
@@ -134,16 +164,28 @@ uint32_t sim_multicore_read(sim_t *s, uint32_t a, bool peek, bool *found) {
 
 bool sim_multicore_write(sim_t *s, uint32_t a, uint32_t value) {
     unsigned core = s->active_core;
-    if (a >= 0xd0000000u && a < 0xd0001000u) {
-        unsigned off = a - 0xd0000000u;
-        if (off == 0x50) { s->fifo[core].errors &= ~(value & 12); return true; }
+    bool ns=sim_is_rp2350(s) && sim_rp2350_sio_ns(s,a,false);
+    core_fifo_t *fifos=ns ? s->ns_fifo : s->fifo;
+    uint32_t *bells=ns ? s->ns_doorbells : s->doorbells;
+    if ((a >= 0xd0000000u && a < 0xd0001000u) || (sim_is_rp2350(s) && a>=0xd0020000u && a<0xd0021000u)) {
+        unsigned off = a&0xfff;
+        if (off == 0x50) { fifos[core].errors &= ~(value & 12); return true; }
         if (off == 0x54) {
-            core_fifo_t *f = &s->fifo[1 - core];
-            if (f->count == 8) s->fifo[core].errors |= 4;
+            core_fifo_t *f = &fifos[1 - core];
+            if (f->count == 8) fifos[core].errors |= 4;
             else push(f, value);
             return true;
         }
         core_t *c = &s->core[core];
+        if (sim_is_rp2350(s)) {
+            if (off >= 0x180 && off <= 0x18c) {
+                unsigned target = off < 0x188 ? 1-core : core;
+                if (off & 4) bells[target] &= ~(value & 255);
+                else bells[target] |= value & 255;
+                return true;
+            }
+            if (off >= 0x60 && off < 0x100) return false;
+        }
         if (off >= 0x60 && off <= 0x6c) {
             if (off & 4) c->divisor = value; else c->dividend = value;
             divide(c, off >= 0x68); return true;
@@ -152,15 +194,18 @@ bool sim_multicore_write(sim_t *s, uint32_t a, uint32_t value) {
         if (off == 0x74) { c->div_remainder = value; c->div_dirty = true; return true; }
         if (off >= 0x100 && off < 0x180) {
             unsigned lock = (off - 0x100) / 4;
-            s->spinlocks &= ~(1u << lock); s->spinlock_owner[lock] = 0; return true;
+            if(ns) {s->ns_spinlocks&=~(1u<<lock);s->ns_spinlock_owner[lock]=0;}
+            else {s->spinlocks &= ~(1u << lock); s->spinlock_owner[lock] = 0;}
+            return true;
         }
     }
-    if ((a & ~0x3fffu) == 0x40010000u) {
+    if ((a & ~0x3fffu) == (sim_is_rp2350(s) ? 0x40018000u : 0x40010000u)) {
         unsigned off = a & 0xfff, alias = (a >> 12) & 3;
         if (off == 0 || off == 4) {
             uint32_t *reg = off ? &s->proc1_off : &s->proc1_on;
             uint32_t v = atomic_value(*reg, value, alias);
-            if (v & ~0x10000u) { sim_fail(s, "Only PSM PROC1 force-on/off is implemented"); return true; }
+            uint32_t bit = sim_is_rp2350(s) ? 0x1000000u : 0x10000u;
+            if (v & ~bit) { sim_fail(s, sim_is_rp2350(s) ? "RP2350 PSM forced power/reset transitions support PROC1 only" : "Only PSM PROC1 force-on/off is implemented"); return true; }
             if (off == 4 && v != *reg) {
                 s->core[1].launched = false;
                 s->core1_reset_pending = true;
@@ -180,6 +225,7 @@ bool sim_multicore_write(sim_t *s, uint32_t a, uint32_t value) {
 
 int sim_cores_snapshot(sim_t *s, sim_cores_snapshot_t *out) {
     if (!s || !out) return -1;
+    if (sim_require_rp2040(s,"ABI-1 core snapshot")) return -1;
     if (sim_require_execution(s, "ABI-1 core snapshot; use indexed v2 queries")) return -1;
     memset(out, 0, sizeof(*out));
     uc_context_save(s->cpu, s->contexts[s->active_core]);

@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 Secure MPU protection \u00b7 SDK",
+  "builtin": "",
+  "source_text": "/* Pico 2 Secure MPU demonstration. Region 7 makes one aligned SRAM block\n * read-only and execute-never. MemManage records the original word, CFSR and\n * MMFAR, disables protection, and returns to retry the blocked store. */\n#if defined(PICO_RP2350)\n#include <stdio.h>\n#include \"pico/stdlib.h\"\n#include \"hardware/exception.h\"\n#endif\ntypedef unsigned int u32;\n#define REG(a) (*(volatile u32 *)(a))\nvolatile u32 protected_words[8] __attribute__((aligned(32)));\nvolatile u32 fault_exception, fault_cfsr, fault_address, fault_pc, before_store, after_store;\nvoid mem_handler(void);\n__attribute__((used, noinline)) void on_memmanage(u32 *frame) {\n    __asm volatile(\"mrs %0,ipsr\" : \"=r\"(fault_exception));\n    fault_cfsr=REG(0xe000ed28u); fault_address=REG(0xe000ed34u);\n    fault_pc=frame[6]; before_store=protected_words[0];\n    REG(0xe000ed94u)=0;\n    __asm volatile(\"dsb; isb\" ::: \"memory\");\n}\n__attribute__((naked)) void mem_handler(void) {\n    __asm volatile(\"mrs r0,msp; b on_memmanage\");\n}\nstatic void report(void) {\n#if defined(PICO_RP2350)\n    printf(\"MemManage: CFSR=%08lx before=%08lx after=%08lx\\n\",\n        (unsigned long)fault_cfsr,(unsigned long)before_store,(unsigned long)after_store);\n#else\n    const char *text=\"MPU MemManage recovered\\n\";\n    while (*text) REG(0x40070000u)=(u32)*text++;\n#endif\n}\nstatic void demo(void) {\n#if defined(PICO_RP2350)\n    stdio_init_all();\n    exception_set_exclusive_handler(MEMMANAGE_EXCEPTION,mem_handler);\n#else\n    REG(0x40070030u)=0x101;\n#endif\n    REG(0x400280ccu)=5; REG(0x40038068u)=0x56; REG(0xd0000038u)=1u<<25;\n    protected_words[0]=0x11223344;\n    REG(0xe000ed24u)|=1u<<16;\n    REG(0xe000edc0u)=0xff;       /* MAIR0 Attr0: Normal memory, functional timing */\n    REG(0xe000ed98u)=7;\n    REG(0xe000ed9cu)=(u32)protected_words|5; /* privileged RO, XN */\n    REG(0xe000eda0u)=(u32)protected_words|1; /* inclusive 32-byte limit, Attr0 */\n    REG(0xe000ed94u)=5;         /* enable + privileged default background */\n    __asm volatile(\"dsb; isb\" ::: \"memory\");\n    protected_words[0]=0xaabbccdd; /* faults; handler returns to retry this store */\n    after_store=protected_words[0];\n    REG(0xe000ed94u)=5;         /* leave the region protected for inspection */\n    __asm volatile(\"dsb; isb\" ::: \"memory\");\n    if (fault_exception==4 && before_store==0x11223344 && after_store==0xaabbccdd)\n        REG(0xd0000018u)=1u<<25;\n    report(); __asm volatile(\"bkpt #0\");\n    for (;;) __asm volatile(\"wfi\");\n}\n#if defined(PICO_RP2350)\nint main(void) { demo(); }\n#else\nvoid reset_handler(void);\n__attribute__((section(\".vectors\"),used)) const u32 vectors[68]={\n    [0]=0x20082000u,[1]=(u32)reset_handler,[3]=(u32)mem_handler,[4]=(u32)mem_handler};\nvoid reset_handler(void) { demo(); }\n#endif\n",
+  "clock_hz": 150000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "MemManage recovered",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "MPU recovery GP25",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

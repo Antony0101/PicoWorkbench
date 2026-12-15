@@ -1,5 +1,11 @@
 # Pico SDK ELF startup
 
+This guide describes the RP2040 profile. Pico 2 uses the separate
+[configured SDK shortcut](rp2350-phase3.md), with vectors at flash base and
+target-specific initialization and build identities. Its optional real-ROM
+startup uses the [pinned A2 ROM profile](rp2350-phase7.md), with validated
+PICOBIN/Arm Secure flash images and a separate build/cache identity.
+
 For existing multi-file CMake projects, target selection and SDK install/remove
 controls, read [Pico SDK projects](sdk-projects.md). The Release scratch profile
 below remains available for standalone editor builds.

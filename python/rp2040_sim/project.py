@@ -127,6 +127,18 @@ class Project:
         return cls(name="Pico SDK 2.2.0 UART", builtin="sdk_uart", startup="sdk")
 
     @classmethod
+    def pico2_sdk(cls, uart=False):
+        from . import demo
+        project = cls.for_board('pico2')
+        project.name = 'Pico 2 SDK UART' if uart else 'Pico 2 SDK blink'
+        project.startup = 'sdk'
+        project.source_text = demo.source('sdk_uart' if uart else 'sdk_blink')
+        if not uart:
+            project.components = cls.sdk_blink().components
+            project.wires = cls.sdk_blink().wires
+        return project
+
+    @classmethod
     def rom_blink(cls):
         project = cls.sdk_blink()
         project.name = "B2 ROM + boot2 + SDK blink"

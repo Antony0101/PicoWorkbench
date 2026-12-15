@@ -1,4 +1,4 @@
-"""Firmware container conversion and local, hash-checked B2 ROM discovery."""
+"""Target-aware firmware containers and local, hash-checked boot ROMs."""
 from io import BytesIO
 from pathlib import Path
 import hashlib
@@ -8,6 +8,12 @@ import struct
 FLASH_BASE = 0x10000000
 FLASH_SIZE = 2 * 1024 * 1024
 B2_SHA256 = '9c19b46f068c21f90d200c514faad4a0d5cecfc978f155b8c9d25cb6bc2efd81'
+
+def rom_sha256(target=None, *, board=None):
+    if _target(target,board=board).native_id==1:
+        from .rp2350_images import ROM_SHA256
+        return ROM_SHA256
+    return B2_SHA256
 
 
 def _target(target=None, *, board=None, arm_profile=None):
@@ -31,6 +37,16 @@ def validate_elf(data: bytes, *, target=None, board=None, arm_profile=None, prov
     from elftools.elf.elffile import ELFFile
     from elftools.common.exceptions import ELFError
     selected = _target(target, board=board, arm_profile=arm_profile)
+    if selected.native_id == 1 and startup == 'sdk':
+        from .sdk_profile import RP2350_SDK_PROFILE
+        metadata = provenance.to_dict() if hasattr(provenance, 'to_dict') else provenance
+        if not isinstance(metadata, dict) or metadata.get('sdk_profile') != RP2350_SDK_PROFILE:
+            raise ValueError(f'Pico 2 SDK ELF requires the verified {RP2350_SDK_PROFILE} build profile; rebuild with PicoWorkbench')
+        required = {'board', 'chip', 'arm_profile', 'model_version', 'compiler_flags', 'startup', 'elf_sha256'}
+        if metadata.get('schema') != 2 or metadata.get('verified') is not True or not required <= metadata.keys():
+            raise ValueError('Pico 2 SDK ELF is missing verified build identity')
+        if metadata['elf_sha256'] != hashlib.sha256(data).hexdigest():
+            raise ValueError('Pico 2 SDK ELF no longer matches its manifest')
     if provenance is not None:
         metadata = provenance.to_dict() if hasattr(provenance, 'to_dict') else provenance
         if not isinstance(metadata, dict):
@@ -64,6 +80,9 @@ def validate_elf(data: bytes, *, target=None, board=None, arm_profile=None, prov
             attributes.get('TAG_THUMB_ISA_USE', 0) > 1 or
             attributes.get('TAG_FP_ARCH', 0)):
             raise ValueError('ELF architecture attributes require a CPU beyond the selected RP2040 Cortex-M0+')
+        if selected.native_id == 1 and startup == 'sdk' and (
+                attributes.get('TAG_CPU_ARCH') != 17 or attributes.get('TAG_ABI_VFP_ARGS', 0) != 0):
+            raise ValueError('Pico 2 SDK ELF requires Armv8-M Mainline and softfp ABI attributes')
         regions = ((selected.flash_base, selected.flash_size), (selected.ram_base, selected.ram_size))
         def contains(address, length):
             return isinstance(address, int) and isinstance(length, int) and length >= 0 and any(
@@ -90,6 +109,13 @@ def validate_image(data: bytes, *, target=None, board=None, arm_profile=None, pr
     selected = _target(target, board=board, arm_profile=arm_profile)
     if data.startswith(b'\x7fELF'):
         return validate_elf(data, target=selected, provenance=provenance, startup=startup)
+    if selected.native_id == 1:
+        from .rp2350_images import inspect_flash, uf2_flash
+        if startup not in (None, 'rom'):
+            raise ValueError('RP2350 raw/UF2 images require ROM startup')
+        is_uf2=data[:4] == struct.pack('<I',0x0a324655)
+        result=inspect_flash(uf2_flash(data) if is_uf2 else data)
+        return {**result,'target':selected.identity,'container':'uf2' if is_uf2 else 'raw'}
     if data[:4] == struct.pack('<I', 0x0a324655):
         if len(data) % 512:
             raise ValueError('Malformed UF2 length')
@@ -114,7 +140,18 @@ def validate_image(data: bytes, *, target=None, board=None, arm_profile=None, pr
 
 
 def bootrom(image=None, *, target=None, board=None, arm_profile=None) -> bytes:
-    _rp2040_only(_target(target, board=board, arm_profile=arm_profile), 'ROM selection')
+    selected=_target(target,board=board,arm_profile=arm_profile)
+    if selected.native_id==1:
+        from .rp2350_images import ROM_SHA256
+        if image is None:
+            image=os.environ.get('PICO2350_BOOTROM_PATH') or Path(__file__).resolve().parents[2]/'.tools/bootrom-rp2350-a2.bin'
+        try:
+            data=image if isinstance(image,bytes) else Path(image).read_bytes()
+        except OSError as error:
+            raise RuntimeError('Prepare the official RP2350 A2 ROM with tools/prepare_rp2350_bootrom.py or set PICO2350_BOOTROM_PATH') from error
+        if len(data)!=32768 or hashlib.sha256(data).hexdigest()!=ROM_SHA256:
+            raise ValueError('Boot ROM does not match the validated official RP2350 A2 image')
+        return data
     if image is None:
         image = os.environ.get('PICO_BOOTROM_PATH')
         if image is None:
@@ -130,7 +167,6 @@ def bootrom(image=None, *, target=None, board=None, arm_profile=None) -> bytes:
 
 def elf_flash(data: bytes, *, target=None, board=None, arm_profile=None) -> bytes:
     selected = _target(target, board=board, arm_profile=arm_profile)
-    _rp2040_only(selected, 'ELF flash conversion')
     validate_elf(data, target=selected)
     from elftools.elf.elffile import ELFFile
     from elftools.common.exceptions import ELFError
@@ -143,15 +179,15 @@ def elf_flash(data: bytes, *, target=None, board=None, arm_profile=None) -> byte
             if segment['p_type'] != 'PT_LOAD' or not segment['p_filesz']:
                 continue
             address, size = segment['p_paddr'], segment['p_filesz']
-            if size > segment['p_memsz'] or address < FLASH_BASE or address + size > FLASH_BASE + FLASH_SIZE:
+            if size > segment['p_memsz'] or address < selected.flash_base or address + size > selected.flash_end:
                 raise ValueError('ROM boot requires all initialized ELF segments to have flash load addresses')
             content = segment.data()
             if len(content) != size:
                 raise ValueError('Truncated ELF load segment')
-            parts.append((address - FLASH_BASE, content))
+            parts.append((address - selected.flash_base, content))
         parts.sort()
-        if not parts or parts[0][0] != 0 or len(parts[0][1]) < 256:
-            raise ValueError('ROM boot requires a boot2 page at the flash base')
+        if not parts or parts[0][0] != 0 or (selected.native_id==0 and len(parts[0][1])<256):
+            raise ValueError('ROM boot requires an image at the flash base (including boot2 for RP2040)')
         result = bytearray(b'\xff' * (parts[-1][0] + len(parts[-1][1])))
         end = 0
         for offset, content in parts:
@@ -159,22 +195,30 @@ def elf_flash(data: bytes, *, target=None, board=None, arm_profile=None) -> byte
                 raise ValueError('Overlapping ELF flash load segments')
             result[offset:offset + len(content)] = content
             end = offset + len(content)
+        if selected.native_id==1:
+            from .rp2350_images import inspect_flash
+            inspect_flash(bytes(result))
         return bytes(result)
     except (ELFError, struct.error, IndexError) as error:
         raise ValueError(f'Invalid ELF image: {error}') from error
 
 
 def uf2(data: bytes, *, target=None, board=None, arm_profile=None) -> bytes:
-    """Encode a flash binary as RP2040 UF2, with 256-byte payloads."""
-    _rp2040_only(_target(target, board=board, arm_profile=arm_profile), 'UF2 conversion')
-    if not 256 <= len(data) <= FLASH_SIZE:
-        raise ValueError('Flash image must contain 256 bytes to 2 MiB')
+    """Encode a flash binary as target-specific UF2, with 256-byte payloads."""
+    selected=_target(target,board=board,arm_profile=arm_profile)
+    if not 256 <= len(data) <= selected.flash_size:
+        raise ValueError('Flash image exceeds target bounds')
+    family=0xe48bff56
+    if selected.native_id==1:
+        from .rp2350_images import inspect_flash,ARM_S_FAMILY
+        inspect_flash(data)
+        family=ARM_S_FAMILY
     count = (len(data) + 255) // 256
     result = bytearray()
     for number in range(count):
         block = bytearray(512)
         struct.pack_into('<8I', block, 0, 0x0a324655, 0x9e5d5157, 0x2000,
-                         FLASH_BASE + 256 * number, 256, number, count, 0xe48bff56)
+                         selected.flash_base + 256 * number, 256, number, count, family)
         block[32:288] = data[number * 256:(number + 1) * 256].ljust(256, b'\xff')
         struct.pack_into('<I', block, 508, 0x0ab16f30)
         result.extend(block)

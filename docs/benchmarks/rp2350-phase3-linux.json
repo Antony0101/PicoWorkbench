@@ -1,0 +1,213 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-82f97f3e103b5961ceaa98c824515bf05ad5a285603bd5bcd1c3553b2621a952",
+  "date": "2026-12-14",
+  "environment": {
+    "arm_gcc": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "qt": "offscreen/Fusion, theme cleared or basic, code assistance disabled",
+    "system": "Linux"
+  },
+  "limits": [
+    "Ordinary SDK defaults not accepted",
+    "CP0, general CP4/DCP and CP7/RCP unsupported; only startup RCMP is handled",
+    "No authentic ROM/QMI/flash/UF2 or RAM/no-flash entry",
+    "Single core0 Secure privileged, eager FP; security transitions and lazy FP unsupported",
+    "Later I2C/SPI/PWM/ADC/PIO/DMA/USB/MicroPython not implemented on Pico2",
+    "Functional timing; no physical Pico2 comparison"
+  ],
+  "milestone": "rp2350-arm-phase3-configured-sdk",
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_contract": "passed",
+    "asan_ubsan_pico2_sdk_image": "passed",
+    "cmake_contract": "passed",
+    "limitation": "LeakSanitizer not claimed under ptrace environment",
+    "pico2_sdk_image_twice_with_reset": "passed"
+  },
+  "package": {
+    "installed_smoke": "Public SDK CLI build/run; reset/repeated UART; Pico blink; backend isolation after global stock Unicorn; saved SDK project in offscreen GUI",
+    "native_source_sha256": {
+      "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+      "engine/src/m33.c": "02c7d3a5583a828da362a0e8100435dd8e4e774478f49a6421ceec33515ace84",
+      "engine/src/rp2350.c": "754873fbd7510d30c43826c033eb3f10bab9b0e1d45bed948d0f53bdc6aacdcf"
+    },
+    "offline_source_to_wheel": "passed",
+    "sdist_sha256": "ed6a70122deb7fc7b8813107b1009a85ee3d9c90b5b33475aef4f23dbeb970b8",
+    "timing": "All listed runtime/test sources match the source archive; evidence JSON generated afterward",
+    "wheel": "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl",
+    "wheel_sha256": "9f7a2a8b69aa26a60432eabf380177fb66e249d676f92940f5c431d969fa021d"
+  },
+  "schema": 1,
+  "scope": "Configured core0 Secure privileged flash-ELF SDK shortcut; ordinary upstream-defaults gate remains open",
+  "sdk": {
+    "board": "pico2",
+    "core_tree_sha256": "23f1f17a706a902911cd1a8192a3dec5c91f5967f112823eeadc21e01204d58c",
+    "double": "compiler",
+    "entry": "vector reset handler at flash base; no real ROM or XIP setup",
+    "float": "compiler",
+    "managed_definitions": {
+      "PICO_EMBED_XIP_SETUP": "0",
+      "PICO_USE_GPIO_COPROCESSOR": "0",
+      "PICO_USE_STACK_GUARDS": "1"
+    },
+    "platform": "rp2350-arm-s",
+    "profile": "rp2350-sdk-mmio-v1",
+    "root_cmake_sha256": "623bb4954d39de71d43d60296f0da3fce5c6a8b552611050c9038a3a9fb9c8e9",
+    "upstream_archive_sha256": "dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35",
+    "usb_stdio": false,
+    "version": "2.2.0"
+  },
+  "source_sha256": {
+    "bindings/build.py": "8fc7fe6763eef692baaf91c3703b2e6c5eafb20381b210c99e1f4a3e9a88b7f7",
+    "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+    "engine/src/m33.c": "02c7d3a5583a828da362a0e8100435dd8e4e774478f49a6421ceec33515ace84",
+    "engine/src/rp2350.c": "754873fbd7510d30c43826c033eb3f10bab9b0e1d45bed948d0f53bdc6aacdcf",
+    "engine/src/rp2350.h": "786c6a860283c95610de44c15e5db5821b0b8971eb50950d2d9ff6bb8e1ceb47",
+    "engine/tests/test_engine.c": "1921a649d3ab13e43e80edf302fddfe9297cf58a0786b89354c1bacb42b2f4a2",
+    "examples/pico2-sdk-blink.json": "da38ee6e9a017dd231f1545cbb72791d40b19ecfe855beddcd9163f9ffb334ad",
+    "examples/pico2-sdk-uart.json": "4c53c363e21b2bbf6184c9ebcd57e7a2ffa31fcc22d2ba9bdc422aa52c77531c",
+    "firmware/rp2350_phase3/timer.c": "f8bb646dcf0535377107a3b75fbb48441fa05ca18768b543fcc302322d03015c",
+    "python/rp2040_sim/assets/rp2350-sdk.cmake": "c899244e4265c9f49a97086d4655f0195b9ee70f954528af0d9f22af78f1b8a3",
+    "python/rp2040_sim/build.py": "2a7cc808b7ef76a5f1b9590b6176166f27302d50d121c84ed3109121ccd654c9",
+    "python/rp2040_sim/cli.py": "8fff575487b83a3e4464800fba2d4a4bb1e3f77520a6d4404aa203be48689018",
+    "python/rp2040_sim/controller.py": "3184293ef076e7eb8da22a9b8ce65d020bf57453bd665c22c6e482d7c22fa1f8",
+    "python/rp2040_sim/engine.py": "d55134f714b868e82c45b53be2aa483225fa98413d50a623d4ef78f42d144edb",
+    "python/rp2040_sim/gui/assistance.py": "3cde45725136a7bb92979925bf44c9efaeba150f1bd9f203a04816014464426a",
+    "python/rp2040_sim/gui/cores.py": "21d975f940f4ef6b1dbffd900f7c8be8eb27890c6e0c1a082d9f43b29af9ac6c",
+    "python/rp2040_sim/gui/sdk.py": "956e0df61f4c7e7d9a8533c3561eee796e3153aeba847d6ca44ea4e98ec74707",
+    "python/rp2040_sim/gui/targets.py": "e9674a65fdcc3f01bd4dd9ade740a2fc031b728d674e6b9914548cd23d9b4604",
+    "python/rp2040_sim/gui/worker.py": "3c54bab18005e58834a4c78eae9cd7fb744a9d48dc98426c979a49b546e8de27",
+    "python/rp2040_sim/gui/workflow.py": "8ebd488d6012568ded90f843cf95546b601a1cff5107aea43fbfbe5c0d5fb60a",
+    "python/rp2040_sim/gui/workspace.py": "5d4fbb2cff05898f7b2fe6e0f906879dde16cf51593afb69d60c1999d8a1babe",
+    "python/rp2040_sim/images.py": "f2de3cc229c8da0c472de1b6db13c0db49d2cb577ba2eda783076a49269d40fb",
+    "python/rp2040_sim/project.py": "e1ccee1db8121a42bcf0865b6bf26577a4b90b717ab36aa35020002c4aced4b4",
+    "python/rp2040_sim/project_files.py": "ec516509b09a35c6eae33f77998f246b1265f62cdceafc834ef807009deba636",
+    "python/rp2040_sim/sdk_build.py": "c68c61b2f8ef3bcf02d6866deda6c3862dcd24c18b99c715a77e86db4e1a7157",
+    "python/rp2040_sim/sdk_profile.py": "dfae9faa90ab902bb6a11636991a6b032d7fc21e083c945bcfeda803f9ec3e41",
+    "python/rp2040_sim/sdk_projects.py": "9f27c617361d135533ccbfcff52d114a5c954d59c13104610188797c4ce3daad",
+    "python/rp2040_sim/sdk_tools.py": "ab9d08ebb42bbaa934a9ce384350e5e671acda3b77e5b515eee9951553075b93",
+    "python/rp2040_sim/targets.py": "f20422e8dc7ad0c0c77f4474f9ed170d93929887b85e4840a94a7d5e00384d0d",
+    "tests/test_rp2350_sdk.py": "4c7a59109cb70a71857208bc0dda7962cb3e8d4b89e5d48567fe36b094c49c85",
+    "tests/test_target_views.py": "d84e0980a4593c2b8261b7df38855431fd3ac70b73acfda560d80e300d6c7942"
+  },
+  "suite": {
+    "application_collected": 782,
+    "batches": [
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_engine.py tests/test_interrupts.py tests/test_multicore.py tests/test_dma.py tests/test_pio.py tests/test_pwm_adc.py tests/test_rtc.py tests/test_devices.py tests/test_controller.py tests/test_backend_private.py",
+        "failed": 0,
+        "files": [
+          "tests/test_engine.py",
+          "tests/test_interrupts.py",
+          "tests/test_multicore.py",
+          "tests/test_dma.py",
+          "tests/test_pio.py",
+          "tests/test_pwm_adc.py",
+          "tests/test_rtc.py",
+          "tests/test_devices.py",
+          "tests/test_controller.py",
+          "tests/test_backend_private.py"
+        ],
+        "name": "engine",
+        "passed": 209,
+        "skipped": 0
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_sdk.py tests/test_sdk_projects.py tests/test_sdk_gui.py tests/test_build.py tests/test_startup_gui.py tests/test_target_builds.py tests/test_target_projects.py tests/test_target_sessions.py tests/test_rp2350_preview.py tests/test_target_loads.py tests/test_target_engine.py",
+        "failed": 0,
+        "files": [
+          "tests/test_sdk.py",
+          "tests/test_sdk_projects.py",
+          "tests/test_sdk_gui.py",
+          "tests/test_build.py",
+          "tests/test_startup_gui.py",
+          "tests/test_target_builds.py",
+          "tests/test_target_projects.py",
+          "tests/test_target_sessions.py",
+          "tests/test_rp2350_preview.py",
+          "tests/test_target_loads.py",
+          "tests/test_target_engine.py"
+        ],
+        "name": "sdk_and_targets",
+        "passed": 262,
+        "skipped": 13
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_rp2350_sdk.py tests/test_target_views.py",
+        "failed": 0,
+        "files": [
+          "tests/test_rp2350_sdk.py",
+          "tests/test_target_views.py"
+        ],
+        "name": "sdk_acceptance_and_views",
+        "passed": 28,
+        "skipped": 0
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_boot.py tests/test_micropython.py tests/test_runtime_tools.py tests/test_sdk_install.py tests/test_rp2350_cpu.py tests/test_rp2350_hardware.py",
+        "failed": 0,
+        "files": [
+          "tests/test_boot.py",
+          "tests/test_micropython.py",
+          "tests/test_runtime_tools.py",
+          "tests/test_sdk_install.py",
+          "tests/test_rp2350_cpu.py",
+          "tests/test_rp2350_hardware.py"
+        ],
+        "name": "boot_and_m33",
+        "passed": 132,
+        "skipped": 0
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_gui.py tests/test_panels.py tests/test_phase2.py tests/test_playback.py tests/test_project.py tests/test_runtime_gui.py tests/test_runtime_help.py tests/test_setup_context_help.py tests/test_workbench.py tests/test_workspace_views.py tests/test_context_help.py tests/test_editor.py",
+        "failed": 0,
+        "files": [
+          "tests/test_gui.py",
+          "tests/test_panels.py",
+          "tests/test_phase2.py",
+          "tests/test_playback.py",
+          "tests/test_project.py",
+          "tests/test_runtime_gui.py",
+          "tests/test_runtime_help.py",
+          "tests/test_setup_context_help.py",
+          "tests/test_workbench.py",
+          "tests/test_workspace_views.py",
+          "tests/test_context_help.py",
+          "tests/test_editor.py"
+        ],
+        "name": "desktop_and_editor",
+        "passed": 133,
+        "skipped": 5
+      }
+    ],
+    "failed": 0,
+    "final_metadata_service_checks": {
+      "passed": 37,
+      "skipped": 11
+    },
+    "final_output_identity_checks": {
+      "files": [
+        "tests/test_build.py",
+        "tests/test_rp2350_preview.py",
+        "tests/test_target_builds.py"
+      ],
+      "passed": 25,
+      "skipped": 0
+    },
+    "optional_skips": "Imported SDK project and real language-server/SDK prerequisite acceptance",
+    "passed": 764,
+    "serial_timing_rerun": {
+      "node": "tests/test_panels.py::test_real_dashboard_updates_floating_tools_and_python_files[True]",
+      "reason": "Initial desktop run timed out under parallel runtime/build load; serial rerun passed in 40.15s without changing test timeout"
+    },
+    "skipped": 18,
+    "unchanged_feasibility_tests_not_run": {
+      "tests/test_rp2350_probe_backend.py": 4,
+      "tests/test_rp2350_probe_cpu.py": 6,
+      "tests/test_rp2350_probe_exceptions.py": 5,
+      "tests/test_rp2350_probe_runner.py": 20,
+      "tests/test_rp2350_probe_sdk.py": 10
+    }
+  }
+}

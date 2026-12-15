@@ -9,6 +9,8 @@ static uint32_t get32(const uint8_t *p) {
 
 int sim_load_flash(sim_t *s, const uint8_t *data, size_t length, const uint8_t *rom, size_t rom_length) {
     if (!s || !data || !rom) return -1;
+    if (sim_is_rp2350(s)) return sim_rp2350_load_flash(s,data,length,rom,rom_length);
+    if (sim_require_rp2040(s,"ROM/flash startup")) return -1;
     if (sim_require_execution(s, "Flash loading")) return -1;
     if (length < 256 || length > FLASH_SIZE) return sim_fail(s, "Flash image must contain 256 bytes to 2 MiB");
     if (rom_length != 0x4000 || memcmp(rom + 0x10, "Mu\1\3", 4))
@@ -30,6 +32,8 @@ int sim_load_flash(sim_t *s, const uint8_t *data, size_t length, const uint8_t *
 
 int sim_load_uf2(sim_t *s, const uint8_t *data, size_t length, const uint8_t *rom, size_t rom_length) {
     if (!s || !data || !rom) return -1;
+    if (sim_is_rp2350(s)) return sim_rp2350_load_uf2(s,data,length,rom,rom_length);
+    if (sim_require_rp2040(s,"UF2 loading")) return -1;
     if (sim_require_execution(s, "UF2 loading")) return -1;
     if (!length || length % 512 || length > FLASH_SIZE * 4u)
         return sim_fail(s, "UF2 must contain complete 512-byte blocks, at most 8 MiB");

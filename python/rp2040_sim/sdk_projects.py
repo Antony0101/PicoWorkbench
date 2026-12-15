@@ -23,11 +23,13 @@ from elftools.elf.elffile import ELFFile
 from .sdk_tools import ToolchainProfile
 from .targets import resolve_target
 from .build import require_build_target, target_build_identity
+from .sdk_profile import profile_cmake, sdk_profile
 
 RESERVED = {'PICO_BOARD', 'PICO_PLATFORM', 'PICO_SDK_PATH', 'PICO_TOOLCHAIN_PATH',
             'PICO_COMPILER', 'PICO_NO_PICOTOOL', 'CMAKE_BUILD_TYPE', 'CMAKE_GENERATOR',
             'CMAKE_TOOLCHAIN_FILE', 'CMAKE_C_COMPILER', 'CMAKE_CXX_COMPILER',
-            'CMAKE_MAKE_PROGRAM', 'CMAKE_EXPORT_COMPILE_COMMANDS', 'CMAKE_HOME_DIRECTORY'}
+            'CMAKE_MAKE_PROGRAM', 'CMAKE_EXPORT_COMPILE_COMMANDS', 'CMAKE_HOME_DIRECTORY',
+            'PICOWORKBENCH_STARTUP','PICOWORKBENCH_SDK_PROFILE'}
 SUFFIXES = {'.c', '.h', '.cc', '.cpp', '.hpp', '.S', '.s', '.cmake', '.txt', '.pio', '.ld', '.in'}
 
 
@@ -52,6 +54,7 @@ class SdkProjectSpec:
     target: str | None = None
     configuration: str = 'Debug'
     cache_variables: dict[str, str] = field(default_factory=dict)
+
 
     def validate(self):
         if not isinstance(self.root, str) or not self.root or '\0' in self.root:
@@ -108,6 +111,7 @@ class BuildManifest:
     compiler_flags: tuple[str, ...] = ('-mcpu=cortex-m0plus', '-mthumb')
     rom_sha256: str = ''
     cache_variables: dict[str, str] = field(default_factory=dict)
+    sdk_profile: str = ''
 
     def to_dict(self):
         return asdict(self)
@@ -170,6 +174,7 @@ class BuildManifest:
         return (self.board == selected.board and self.chip == selected.chip and
                 self.arm_profile == selected.arm_profile and self.model_version == selected.model_version and
                 tuple(self.compiler_flags) == selected.compiler_flags and
+                self.sdk_profile == sdk_profile(selected, self.startup) and
                 (startup is None or self.startup == startup) and
                 (rom_sha256 is None or self.rom_sha256 == rom_sha256))
 
@@ -261,7 +266,15 @@ class ProjectBuilder:
         if not isinstance(rom_sha256, str) or (rom_sha256 and not re.fullmatch('[0-9a-f]{64}', rom_sha256)):
             raise ValueError('Invalid ROM identity')
         self.startup, self.rom_sha256 = startup, rom_sha256
+        if self.target_profile.native_id == 1:
+            from .sdk_profile import RP2350_SDK_DEFINITIONS
+            if {'CMAKE_PROJECT_INCLUDE', 'CMAKE_PROJECT_INCLUDE_BEFORE', 'PICOWORKBENCH_SDK_PROFILE'} & self.spec.cache_variables.keys():
+                raise ValueError('Pico 2 CMake profile hooks are managed by PicoWorkbench')
+            for key, value in RP2350_SDK_DEFINITIONS.items():
+                if self.spec.cache_variables.get(key, value) != value:
+                    raise ValueError(f'{key}={value} is required by the Pico 2 SDK profile')
         self.build_identity = target_build_identity(self.target_profile, startup=startup, rom_sha256=rom_sha256)
+        self.rom_sha256=self.build_identity['rom_sha256']
         self.root = Path(spec.root).expanduser().resolve()
         if not (self.root / 'CMakeLists.txt').is_file():
             raise ValueError(f'No CMakeLists.txt in {self.root}')
@@ -391,16 +404,19 @@ class ProjectBuilder:
             raise RuntimeError(f'SDK command exited {code}\n' + ''.join(self.logs)[-12000:])
 
     def configure(self):
-        require_build_target(self.target_profile, sdk=True)
+        self.check_profile()
         with self.locked():
             return self._configure()
 
-    def _configure(self):
+    def check_profile(self):
         require_build_target(self.target_profile, sdk=True)
         if (self.profile.board != self.target_profile.board or
             self.profile.arm_profile != self.target_profile.arm_profile or
             tuple(self.profile.compiler_flags) != self.target_profile.compiler_flags):
             raise ValueError('SDK toolchain profile differs from the selected target')
+
+    def _configure(self):
+        self.check_profile()
         query = self.cache / '.cmake/api/v1/query/client-picoworkbench/query.json'
         atomic_write(query, json.dumps({'client': {'session': self.session, 'generation': self.generation},
             'requests': [{'kind': kind, 'version': version} for kind, version in
@@ -414,6 +430,7 @@ class ProjectBuilder:
             f'-DPICO_PLATFORM={self.target_profile.sdk_platform}',
             '-DPICO_NO_PICOTOOL=1', f'-DCMAKE_BUILD_TYPE={self.spec.configuration}',
             '-DCMAKE_EXPORT_COMPILE_COMMANDS=ON', '-DPICO_STDIO_UART=1', '-DPICO_STDIO_USB=0',
+            *([f'-DCMAKE_PROJECT_INCLUDE={profile_cmake()}',f'-DPICOWORKBENCH_STARTUP={self.startup}'] if self.target_profile.native_id == 1 else []),
             '-DCMAKE_C_FLAGS_INIT=-fdiagnostics-color=never -fdiagnostics-column-unit=byte',
             '-DCMAKE_CXX_FLAGS_INIT=-fdiagnostics-color=never -fdiagnostics-column-unit=byte',
             *[f'-D{key}={value}' for key, value in sorted(self.spec.cache_variables.items())]]
@@ -457,6 +474,11 @@ class ProjectBuilder:
             raise ValueError('CMake configuration is missing from reply')
         targets = {t['id']: read(t['jsonFile']) for t in config['targets']}
         database = json.loads((self.cache / 'compile_commands.json').read_text())
+        if self.target_profile.native_id == 1:
+            from .sdk_profile import validate_commands
+            if cache.get('PICOWORKBENCH_SDK_PROFILE') != sdk_profile(self.target_profile,self.startup):
+                raise ValueError('Pico 2 SDK configuration profile was overridden')
+            validate_commands(database)
         commands_by_target = {}
         for entry in database:
             arguments = entry.get('arguments') or shlex.split(entry['command'])
@@ -527,7 +549,7 @@ class ProjectBuilder:
         return result
 
     def build(self, output=None):
-        require_build_target(self.target_profile, sdk=True)
+        self.check_profile()
         with self.locked():
             self.watcher = InputWatch([self.root], self.cache)
             try:
@@ -574,8 +596,9 @@ class ProjectBuilder:
                 if elf.elfclass != 32 or elf['e_machine'] != 'EM_ARM' or elf['e_type'] != 'ET_EXEC':
                     raise ValueError('Selected artifact is not an executable 32-bit ARM ELF')
                 segments = [s for s in elf.iter_segments() if s['p_type'] == 'PT_LOAD']
-                if not segments or not any(s['p_paddr'] == 0x10000000 and s['p_filesz'] >= 264 for s in segments):
-                    raise ValueError('Selected ELF lacks RP2040 flash/boot2 vectors')
+                minimum = 272 if self.target_profile.native_id == 1 else 264
+                if not segments or not any(s['p_paddr'] == 0x10000000 and s['p_filesz'] >= minimum for s in segments):
+                    raise ValueError('Selected ELF lacks target flash vectors')
                 from .images import validate_elf
                 validate_elf(data, target=self.target_profile)
                 self.check_cancelled()
@@ -593,7 +616,8 @@ class ProjectBuilder:
                     board=self.target_profile.board, chip=self.target_profile.chip, arm_profile=self.target_profile.arm_profile,
                     startup=self.startup, model_version=self.target_profile.model_version,
                     compiler_flags=self.target_profile.compiler_flags, rom_sha256=self.rom_sha256,
-                    cache_variables=dict(self.spec.cache_variables))
+                    cache_variables=dict(self.spec.cache_variables),
+                    sdk_profile=sdk_profile(self.target_profile, self.startup))
                 result_dir = self.cache / 'results' / self.session / str(self.generation)
                 published = result_dir / (target.name + '.elf')
                 atomic_write(published, data)

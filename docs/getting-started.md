@@ -13,6 +13,7 @@ CPU architectures have not been validated.
 | Requirement | When you need it |
 | --- | --- |
 | Python, `venv`, a host C compiler and matching Python headers | Every installation; the engine is compiled locally |
+| CMake 3.25+ and Ninja | Building the private Arm CPU backend during installation |
 | PySide6 and an X11/Wayland desktop display | GUI use; installed by the `gui` extra |
 | ARM GCC | Building edited C firmware and C header discovery in the editor |
 | Pico SDK 2.2.0, CMake and ARM Newlib | Building SDK/ROM C sources |
@@ -28,17 +29,26 @@ On Ubuntu/Debian:
 
 ```sh
 sudo apt update
-sudo apt install build-essential python3-dev python3-venv
+sudo apt install build-essential python3-dev python3-venv cmake ninja-build
 python3 -m venv .venv
 .venv/bin/python -m pip install --upgrade pip
 .venv/bin/python -m pip install -e '.[gui]'
 ```
 
-These commands download Python dependencies and build the C extension. Use the
+These commands download Python dependencies and the pinned Unicorn 2.1.4 source,
+then build the private Arm backend and C extension. Installed Unicorn libraries
+are left unchanged. CMake and Ninja are also declared as Python build dependencies.
+Use the
 development package matching your interpreter: for example, a separately
 installed Python 3.12 needs its corresponding development headers. The `-e`
 installation runs the Python code from this checkout. Changes to the C engine
 still require rebuilding the extension.
+
+For an offline build, provide the pinned source archive with
+`PICOWORKBENCH_UNICORN_ARCHIVE=/absolute/path/unicorn-2.1.4.tar.gz` and set
+`PICOWORKBENCH_OFFLINE=1`. Python build dependencies must also be installed or
+available in a local wheel cache. The [backend guide](backend.md#dependencies-and-distribution)
+lists the expected archive hash, cache paths and build provenance.
 
 For a headless installation, replace `'.[gui]'` with `.`. To run development
 checks, follow [Contributing](../CONTRIBUTING.md).
@@ -96,6 +106,11 @@ SDK sources instead provide `int main(void)` and need the
 freestanding source into SDK source. See [Boot modes](boot.md).
 
 ## Run MicroPython or ROM boot
+
+Pico 2 C ROM projects use the separate A2 preparation command and
+`examples/pico2-rom-unprivileged.json`. See [Pico 2 protection and A2 ROM
+boot](rp2350-phase7.md). Pico 2 MicroPython remains a later milestone; the
+interpreter instructions below apply to RP2040.
 
 Prepare the hash-checked official B2 ROM once, then open the bundled interpreter:
 

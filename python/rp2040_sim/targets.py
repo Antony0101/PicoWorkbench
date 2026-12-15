@@ -1,7 +1,7 @@
 """Authoritative chip/board descriptions, separate from execution support.
 
-RP2350 metadata is usable by project files and inspectors before its CPU and
-peripherals are implemented. A descriptor is not a claim that firmware runs.
+Geometry describes the silicon even when a peripheral is unavailable in the
+selected execution model. Inspectors query runtime availability separately.
 """
 from dataclasses import dataclass
 
@@ -61,9 +61,8 @@ class Target:
 
     @property
     def startup_modes(self) -> tuple[str, ...]:
-        # Metadata-only Pico 2 projects start with the direct C contract. SDK
-        # and ROM contracts are enabled only by their implementation phases.
-        return ("direct", "sdk", "rom") if self.execution_supported else ("direct",)
+        # Startup identities remain distinct within each board/model profile.
+        return ("direct", "sdk", "rom")
 
 
 # Keep chip geometry and board flash/pin exposure in separate descriptions.
@@ -84,7 +83,8 @@ _CHIPS = {
         pio_blocks=3, pio_sms=4, dma_channels=16, dma_irq_count=4,
         timer_count=2, max_clock_hz=150_000_000, sdk_platform="rp2350-arm-s",
         compiler_flags=("-mcpu=cortex-m33", "-mthumb", "-march=armv8-m.main+fp+dsp",
-                        "-mfloat-abi=softfp", "-mcmse"), execution_supported=False,
+                        "-mfloat-abi=softfp", "-mcmse"), execution_supported=True,
+        model_version=13,
     ),
 }
 _BOARDS = {

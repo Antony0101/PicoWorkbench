@@ -64,8 +64,6 @@ class ToolchainProfile:
                  target=None, board=None, arm_profile=None):
         from .targets import resolve_target
         selected = resolve_target(target, board=board, arm_profile=arm_profile)
-        if selected.native_id != 0:
-            raise ValueError(f'{selected.display_name} SDK toolchain profile is not enabled in Phase 1')
         from .sdk_install import managed_sdk
         local_sdk = ROOT / '.tools/pico-sdk-2.2.0'
         sdk = Path(sdk_path or os.environ.get('PICO_SDK_PATH') or (local_sdk if local_sdk.is_dir() else managed_sdk())).expanduser().resolve()
@@ -77,6 +75,9 @@ class ToolchainProfile:
         version = '.'.join(p[1] for p in parts if p)
         if version != '2.2.0':
             raise ValueError(f'SDK {version or "unknown"} is outside the supported 2.2.0 profile')
+        if selected.native_id == 1:
+            from .sdk_profile import verify_sdk_core
+            verify_sdk_core(sdk)
         cc = executable(compiler, 'ARM_CC', [ROOT / '.tools/arm/usr/bin/arm-none-eabi-gcc'], ['arm-none-eabi-gcc'])
         cxx = Path(cc).with_name(Path(cc).name.replace('gcc', 'g++'))
         if not cxx.is_file():
@@ -112,7 +113,7 @@ class ToolchainProfile:
         if not Path(stdcpp).is_file():
             raise ValueError('ARM libstdc++ is missing. Install libstdc++-arm-none-eabi-dev and libstdc++-arm-none-eabi-newlib, or select a complete ARM toolchain.')
         try:
-            headers = subprocess.run([str(cxx), '-E', '-Wp,-v', '-x', 'c++', '-include', 'cstdlib', '/dev/null'],
+            headers = subprocess.run([str(cxx), *selected.compiler_flags, '-E', '-Wp,-v', '-x', 'c++', '-include', 'cstdlib', '/dev/null'],
                                      capture_output=True, text=True, timeout=8)
         except (OSError, subprocess.TimeoutExpired) as error:
             raise ValueError(f'ARM header probe failed: {error}') from error

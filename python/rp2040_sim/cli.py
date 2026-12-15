@@ -14,10 +14,11 @@ def parser():
     run = commands.add_parser("run", help="Run firmware headlessly")
     run.add_argument("firmware", nargs="?", type=Path, help="ELF, RP2040 UF2 or flash binary; defaults to bundled demo")
     run.add_argument("--project", type=Path)
+    run.add_argument('--board', choices=('pico', 'pico2'), help='Explicit board; must match --project when supplied')
     run.add_argument("--duration-ms", type=float, default=1000)
     run.add_argument("--clock-hz", type=int)
-    run.add_argument("--startup", choices=("direct", "sdk", "rom"), help="Startup contract; rom executes the real B2 ROM and boot2")
-    run.add_argument("--bootrom", type=Path, help="Official B2 ROM binary for ROM startup")
+    run.add_argument("--startup", choices=("direct", "sdk", "rom"), help="Startup contract; rom executes the selected chip's pinned ROM")
+    run.add_argument("--bootrom", type=Path, help="Official RP2040 B2 or RP2350 A2 ROM binary for the selected board")
     run.add_argument("--trace", type=Path, help="Write complete timestamped events as JSONL")
     run.add_argument("--replay", type=Path)
     run.add_argument("--script", type=Path, help="Execute Python source over the MicroPython UART raw REPL")
@@ -26,11 +27,13 @@ def parser():
     build.add_argument("source", type=Path)
     build.add_argument("-o", "--output", type=Path, default=Path("build/firmware.elf"))
     build.add_argument("--linker", type=Path)
+    build.add_argument('--board', choices=('pico', 'pico2'), default='pico')
     build.add_argument("--startup", choices=("direct", "sdk"), default="direct")
     project = commands.add_parser('build-project', help='Configure/build an existing Pico SDK CMake project')
     project.add_argument('root', type=Path)
     project.add_argument('--list-targets', action='store_true', help='Configure and print target metadata as JSON')
     project.add_argument('--target')
+    project.add_argument('--board', choices=('pico', 'pico2'), default='pico')
     project.add_argument('-o', '--output', type=Path)
     project.add_argument('--sdk-path', default='')
     project.add_argument('--compiler', default='')
@@ -76,10 +79,10 @@ def main(argv=None):
                 definitions[key] = value
             if not args.list_targets and not args.target:
                 raise ValueError('Choose --target or --list-targets')
-            profile = ToolchainProfile.discover(**{name: getattr(args, name) for name in
+            profile = ToolchainProfile.discover(board=args.board, **{name: getattr(args, name) for name in
                 ('sdk_path', 'compiler', 'cmake', 'make', 'host_cc', 'host_cxx')})
             builder = ProjectBuilder(SdkProjectSpec(str(args.root), args.target, args.configuration, definitions),
-                profile, log=lambda text: print(text, end='', file=sys.stderr))
+                profile, target=args.board, log=lambda text: print(text, end='', file=sys.stderr))
             try:
                 if args.list_targets:
                     print(json.dumps([{key: value for key, value in asdict(target).items() if key != 'compile_commands'}
@@ -95,19 +98,20 @@ def main(argv=None):
                 return 130
         if args.command == "build":
             from .build import build, SdkFirmwareBuild
-            from . import demo
+            from .targets import get_target, starter_linker
+            target = get_target(args.board)
             if args.startup == "sdk":
                 if args.linker is not None:
                     raise ValueError("SDK builds use the SDK linker script; omit --linker")
-                print(SdkFirmwareBuild(args.source, args.output).finish(), end="")
+                print(SdkFirmwareBuild(args.source, args.output, target=target).finish(), end="")
                 print(args.output)
                 return 0
             linker = args.linker
             if linker is None:
                 linker = args.output.parent / "direct.ld"
                 linker.parent.mkdir(parents=True, exist_ok=True)
-                linker.write_text(demo.linker())
-            print(build(args.source, args.output, linker), end="")
+                linker.write_text(starter_linker(target))
+            print(build(args.source, args.output, linker, target=target), end="")
             print(args.output)
             return 0
         from .controller import Simulation
@@ -117,7 +121,9 @@ def main(argv=None):
         import math
         if not math.isfinite(args.duration_ms) or not 0 < args.duration_ms <= 86_400_000:
             raise ValueError("duration-ms must be positive and at most one day")
-        project = Project.load(args.project) if args.project else Project.demo()
+        project = Project.load(args.project) if args.project else Project.for_board(args.board or 'pico')
+        if args.board and args.board != project.board:
+            raise ValueError('--board must match the project board')
         if args.clock_hz is not None:
             project.clock_hz = args.clock_hz
         if args.startup is not None:
@@ -135,6 +141,8 @@ def main(argv=None):
         try:
             simulation.engine.require_execution()
             image = args.firmware or (project.resolve(project.firmware) if project.firmware else None)
+            if project.target.native_id == 1 and image is None:
+                raise ValueError('Pico 2 requires a built direct-load ELF or a verified SDK ELF; build the project before running')
             if project.sdk_project and image is None:
                 raise ValueError('SDK project requires a built firmware ELF; configure/build it first')
             simulation.load(image or demo.image(project.builtin))

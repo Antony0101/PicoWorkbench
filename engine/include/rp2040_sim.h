@@ -116,6 +116,35 @@ typedef struct {
     uint32_t version, struct_size, available, core, bank;
     uint32_t enabled, pending, active, levels;
 } sim_irq_bank_snapshot_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available;
+    uint32_t active_core, next_core, proc1_off, boot_stage, spinlocks;
+    uint32_t spinlock_owner[32], doorbells[2];
+} sim_multicore_snapshot_v2_t;
+int sim_multicore_snapshot_v2(sim_t *sim, sim_multicore_snapshot_v2_t *out, size_t out_size);
+typedef struct {
+    uint32_t version, struct_size, available, core, region_count;
+    uint32_t type, ctrl, rnr, mair[2], rbar[8], rlar[8];
+    uint32_t cfsr, mmfar, hfsr, shcsr;
+} sim_mpu_snapshot_v2_t;
+int sim_mpu_snapshot_v2(sim_t *sim, uint32_t core, sim_mpu_snapshot_v2_t *out, size_t out_size);
+typedef struct {
+    uint32_t version, struct_size, available, core;
+    uint32_t cfsr, hfsr, mmfar, bfar, shcsr;
+} sim_fault_snapshot_v2_t;
+int sim_fault_snapshot_v2(sim_t *sim, uint32_t core, sim_fault_snapshot_v2_t *out, size_t out_size);
+typedef struct {
+    uint32_t msp, psp, msplim, psplim, control, primask, basepri, faultmask;
+    uint32_t vtor, cpacr, mpu_ctrl, mpu_rnr, mair[2], rbar[8], rlar[8];
+    uint32_t cfsr, hfsr, mmfar, bfar, shcsr;
+} sim_security_bank_v2_t;
+typedef struct {
+    uint32_t version, struct_size, available, core, secure;
+    uint32_t sau_ctrl, sau_rnr, sau_rbar[8], sau_rlar[8];
+    uint32_t nsacr, sfsr, sfar, aircr, itns[2];
+    sim_security_bank_v2_t bank[2]; /* 0 Non-secure, 1 Secure */
+} sim_security_snapshot_v2_t;
+int sim_security_snapshot_v2(sim_t *sim, uint32_t core, sim_security_snapshot_v2_t *out, size_t out_size);
 int sim_get_target_capabilities(uint32_t target_id, sim_capabilities_t *out, size_t out_size);
 int sim_get_capabilities(sim_t *sim, sim_capabilities_t *out, size_t out_size);
 sim_t *sim_create_target(uint32_t target_id, uint32_t clock_hz);
@@ -127,6 +156,7 @@ int sim_dma_irq_snapshot_v2(sim_t *sim, uint32_t irq, sim_dma_irq_snapshot_v2_t 
 int sim_core_snapshot_v2(sim_t *sim, uint32_t core, sim_core_snapshot_v2_t *out, size_t out_size);
 int sim_irq_bank_snapshot_v2(sim_t *sim, uint32_t core, uint32_t bank, sim_irq_bank_snapshot_v2_t *out, size_t out_size);
 uint32_t sim_abi_version(void);
+const char *sim_backend_identity(void);
 sim_t *sim_create(uint32_t clock_hz);
 void sim_destroy(sim_t *sim);
 const char *sim_error(const sim_t *sim);
@@ -134,7 +164,7 @@ int sim_load_elf(sim_t *sim, const uint8_t *data, size_t length);
 /* SDK 2.2.0 profile: flash+256 vectors, physical load addresses, ROM ABI shims.
  * Executes crt0/runtime, skips ROM boot/boot2. Reset retains the selected mode. */
 int sim_load_elf_sdk(sim_t *sim, const uint8_t *data, size_t length);
-/* Execute an externally supplied 16 KiB RP2040 ROM from its reset vectors. */
+/* Execute an external target-specific pinned ROM from its reset vectors. */
 int sim_load_flash(sim_t *sim, const uint8_t *data, size_t length, const uint8_t *rom, size_t rom_length);
 int sim_load_uf2(sim_t *sim, const uint8_t *data, size_t length, const uint8_t *rom, size_t rom_length);
 int sim_reset(sim_t *sim);

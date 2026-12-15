@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 POWMAN alarm and fed watchdog",
+  "builtin": "",
+  "source_text": "/* Pico 2 running-time POWMAN alarm and fed watchdog (SDK 2.2.0). */\n#include \"pico/stdlib.h\"\n#include \"hardware/powman.h\"\n#include \"hardware/watchdog.h\"\n#include \"hardware/irq.h\"\nvolatile uint32_t alarm_count, remaining[2];\nvolatile uint64_t alarm_time;\nstatic void on_alarm(void) {\n    powman_timer_disable_alarm(); powman_clear_alarm();\n    alarm_time = powman_timer_get_ms(); ++alarm_count;\n}\nint main(void) {\n    watchdog_enable(20, true);\n    sleep_ms(2);\n    remaining[0] = watchdog_get_time_remaining_us();\n    watchdog_update(); remaining[1] = watchdog_get_time_remaining_us();\n    powman_timer_set_1khz_tick_source_lposc();\n    powman_timer_set_ms(UINT64_C(0xfffffffd));\n    powman_timer_start();\n    powman_timer_set_1khz_tick_source_xosc();\n    irq_set_exclusive_handler(POWMAN_IRQ_TIMER, on_alarm);\n    irq_set_enabled(POWMAN_IRQ_TIMER, true);\n    powman_timer_enable_alarm_at_ms(UINT64_C(0x100000002));\n    while (!alarm_count) __asm volatile(\"wfi\");\n    watchdog_disable(); powman_timer_stop();\n    __breakpoint();\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [],
+  "wires": []
+}

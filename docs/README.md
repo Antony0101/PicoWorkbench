@@ -30,6 +30,19 @@ characteristic.
 | [PIO](pio.md) | State machines, instruction support, inspection and timing |
 | [DMA](dma.md) | Channels, pacing, completion/error behavior and inspection |
 | [Multicore](multicore.md) | Shared memory, core scheduling, launch protocol and synchronization |
+| [Pico 2 direct-load preview](rp2350-phase2.md) | Experimental core-0 Arm C build/run/debug, GPIO/UART/timer subset and unsupported features |
+| [Pico 2 SDK shortcut](rp2350-phase3.md) | SDK 2.2.0 GPIO/VFP/DCP defaults, upstream examples, C initialization, clocks/locks, timer callbacks, manifests and GUI/CLI workflows |
+| [Pico 2 I²C](rp2350-phase4-i2c.md) | I²C0/1 master transfers, sensor/OLED routing, IRQs and the first Phase 4 example |
+| [Pico 2 SPI](rp2350-phase4-spi.md) | SPI0/1 master and loopback transfers, FIFO/overrun IRQs, pad routing and SDK example |
+| [Pico 2 PWM](rp2350-phase4-pwm.md) | Twelve slices, two IRQ outputs, buffered duty/TOP, phase-correct waveforms and SDK example |
+| [Pico 2 Phase 4](rp2350-phase4.md) | ADC, watchdog ELF restart, POWMAN timekeeping, system-control audit and combined dashboard acceptance |
+
+| [Pico 2 PIO/DMA](rp2350-phase5.md) | Three PIO v1 blocks, sixteen DMA channels, pacing, IRQs and Runner inspectors |
+| [Pico 2 both Arm cores](rp2350-phase6.md) | SDK launch, FIFO/doorbell IRQs, spinlocks, reset/relaunch, separate CPU/FPU/NVIC state |
+
+| [Pico 2 Secure MPU](rp2350-phase7-mpu.md) | Eight regions per Arm core, read/write/XN protection, MemManage recovery and inspection; first Phase 7 step |
+| [Pico 2 Secure user mode](rp2350-phase7-unprivileged.md) | Unprivileged Thread mode, SVC, user MPU/coprocessor permissions, PPB BusFaults and Runner inspection |
+| [Pico 2 protection and A2 ROM](rp2350-phase7.md) | SAU/security banks, gateways, ACCESSCTRL, ordinary Arm Secure PICOBIN/UF2 boot, project identity and explicit limits |
 
 ## Development and verification
 
@@ -41,6 +54,8 @@ characteristic.
   inventory, isolated backend extension and the state-ownership decision.
 - [RP2350 Arm Phase 1](rp2350-phase1.md): board selection, portable target-aware
   projects, capability APIs, build/replay identities and editing-only Pico 2 views.
+- [RP2350 Arm Phase 2](rp2350-phase2.md): the production M33 adapter and single-core
+  direct-load C preview, with separate RP2040 regression evidence.
 - [Validation](validation.md): automated checks, recorded evidence and remaining
   hardware/platform/accessibility checks.
 - [Third-party notices](../THIRD_PARTY_NOTICES.md): license scope, bundled assets

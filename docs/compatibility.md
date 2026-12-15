@@ -5,10 +5,44 @@ subsystem is advertised as cycle accurate. Validation is against the included
 fixtures and documented register semantics; no physical Pico comparison has been
 performed. See [Validation](validation.md) for the tested environments and evidence.
 
-The execution support below applies to RP2040. Pico 2 / RP2350A Arm projects
-support circuit/source editing, target metadata and portable folder saving;
-their runtime inspectors report unavailable state and execution is gated.
-See [Pico 2 project support](rp2350-phase1.md).
+The main execution table below describes RP2040. Pico 2 / RP2350A has a separate
+experimental two-core Arm Secure direct/SDK C profile: GPIO/SIO/pads, UART0/1,
+TIMER0/1, TICKS, M33 exceptions and eager floating-point context. Build/run/debug
+and portable project saving work with its own compiler/linker profile. PIO0–2,
+DMA0–15, four DMA IRQs, FIFO/doorbell interrupts, spinlocks and core-1 launch
+are supported. Secure MPU regions and MemManage faults are also supported on
+both cores. [Secure user mode/SVC](rp2350-phase7-unprivileged.md) adds user MPU
+permissions and precise PPB BusFaults. [Phase 7](rp2350-phase7.md) adds SAU,
+bounded Secure/Non-secure execution, ACCESSCTRL and ordinary Arm Secure PICOBIN/UF2
+boot through the pinned A2 ROM. Non-secure FP sharing, authenticated boot, OTP
+provisioning and Pico 2 MicroPython remain excluded. See [PIO/DMA](rp2350-phase5.md)
+and [both Arm cores](rp2350-phase6.md). Physical peripheral counts in capabilities are
+not implementation claims; unavailable inspectors do not decode fabricated
+state. See the [Pico 2 support table](rp2350-phase2.md).
+
+Pico 2 I²C0/1 now support functional 7-bit master transfers, RX FIFO,
+STOP/NACK status, IRQ36/37, reset and sensor/SSD1306 routing. See
+[the I²C milestone](rp2350-phase4-i2c.md) for the accepted subset.
+
+Pico 2 SPI0/1 support 8-bit Motorola master transfers in modes 0–3, internal
+and external loopback, an eight-byte RX FIFO, overrun handling and IRQ31/32.
+See [SPI support](rp2350-phase4-spi.md) for pin roles and timing/mode limits.
+
+Pico 2 PWM supports twelve slices, both IRQ outputs, buffered duty/TOP,
+free-running and phase-correct counting, fractional division and GPIO function
+4 routing. See [PWM support](rp2350-phase4-pwm.md) for clock, pin and mode limits.
+
+Pico 2 ADC supports inputs 0–4, eight FIFO entries, round robin, paced sampling,
+IRQ35, Runner inputs and replay. Watchdog feeding/countdown and ELF restart,
+plus POWMAN millisecond time/alarm IRQ45, complete the selected common-peripheral
+profile. See [Phase 4](rp2350-phase4.md) for the system-control audit and limits.
+
+Pico 2 additionally supports the [configured SDK 2.2.0 shortcut](rp2350-phase3.md):
+core-0 flash ELF, GPIO coprocessor, default VFP/DCP math, C runtime data/BSS and
+RAM vectors, clock/reset startup, software/boot locks, UART stdio and timer callbacks.
+Selected unmodified upstream blink, serial and DCP examples use those defaults.
+Authentic ROM entry remains a separate gate. DCP intermediate encodings and
+reciprocal seeds are functional models; see the profile guide for their limits.
 
 | Subsystem | Implemented | Limits |
 | --- | --- | --- |
@@ -41,7 +75,7 @@ See [Pico 2 project support](rp2350-phase1.md).
 | PIO0/1 | Four SMs per block, 32 shared instructions, JMP/WAIT/IN/OUT/PUSH/PULL/MOV/IRQ/SET, forced and EXEC instructions, side-set/delay/wrap, fractional dividers, FIFO joins/autopush/autopull, IRQ routing and copied debug state | Functional shared-clock timing; no input synchronizer latency, bus contention, OUT_STICKY or INLINE_OUT_EN; see [PIO details](pio.md) |
 | DMA | Twelve channels, transfer widths, rings, byte swap, alias/reload triggers, chaining, pause/abort, bus errors, two IRQ lines, PIO/ADC/fractional-timer pacing and copied inspection | One functional beat per root tick; FIFO-level pacing, instant abort; no other DREQs, checksum sniffing, bus contention or silicon pipeline timing; see [DMA details](dma.md) |
 | ADC | Manual 12-bit channels, single/continuous conversions, result, FIFO, threshold IRQ, overflow and DMA DREQ | No analog solver, noise, round-robin, voltage-to-sample physics or temperature calibration |
-| Projects | Schema-2 Pico/Pico 2 Arm profiles, legacy schema-1 Pico loading, stable endpoints, relative paths and transactional folder saves | Pico 2 is editing-only; no live machine save states |
+| Projects | Schema-2 Pico/Pico 2 Arm profiles, legacy schema-1 Pico loading, stable endpoints, relative paths and transactional folder saves | Pico 2 uses its direct-load profile; no live machine save states |
 | SDK projects | Local CMake project/target selection, multiple C sources and libraries, generated headers, verified ELF manifests and target-specific clangd | SDK 2.2.0, RP2040, board `pico`, Unix Makefiles, Debug/RelWithDebInfo; one editor buffer; no general C++/USB/networking support |
 | Runtime tools | UART serial plots, I²C/SPI transaction capture, MicroPython file operations and detachable GUI panels | Bounded captures; file actions require a confirmed idle UART REPL; [details](runtime-tools.md) |
 | Replay | Schema-2 target/model/startup/ROM identities and timestamped button/GPIO/UART/ADC inputs with firmware/circuit hashes; legacy RP2040 recordings | Starts from reset after validation; unexpected breakpoints interrupt replay; no random devices or host-time-dependent models |

@@ -1,0 +1,16 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 SDK UART",
+  "builtin": "",
+  "source_text": "/* Pico SDK 2.2.0 crt0/runtime and UART stdio, with USB stdio disabled. */\n#include <stdio.h>\n#include \"pico/stdlib.h\"\nint main(void) {\n    stdio_init_all();\n    puts(\"Pico SDK UART ready\");\n    for (;;) sleep_ms(1000);\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [],
+  "wires": []
+}

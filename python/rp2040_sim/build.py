@@ -18,9 +18,7 @@ def selected_target(target=None, *, board=None, arm_profile=None):
 
 
 def require_build_target(target, *, sdk=False):
-    if target.native_id != 0:
-        kind = 'SDK' if sdk else 'direct C'
-        raise RuntimeError(f'{target.display_name} {kind} builds are not enabled in Phase 1; target metadata can be saved, but execution/build support comes in a later phase')
+    selected_target(target)
 
 
 def target_build_identity(target=None, *, board=None, arm_profile=None, startup='direct', rom_sha256='') -> dict:
@@ -31,9 +29,18 @@ def target_build_identity(target=None, *, board=None, arm_profile=None, startup=
     import re
     if not isinstance(rom_sha256, str) or (rom_sha256 and not re.fullmatch('[0-9a-f]{64}', rom_sha256)):
         raise ValueError('Invalid ROM identity')
-    return {'board': profile.board, 'chip': profile.chip, 'arm_profile': profile.arm_profile,
+    from .sdk_profile import sdk_profile
+    if profile.native_id == 1 and startup == 'rom':
+        from .rp2350_images import ROM_SHA256
+        if rom_sha256 and rom_sha256!=ROM_SHA256:
+            raise ValueError('Pico 2 ROM build requires the pinned RP2350 A2 ROM identity')
+        rom_sha256=ROM_SHA256
+    identity = {'board': profile.board, 'chip': profile.chip, 'arm_profile': profile.arm_profile,
             'startup': startup, 'model_version': profile.model_version,
             'compiler_flags': list(profile.compiler_flags), 'rom_sha256': rom_sha256}
+    if profile.native_id == 1 and startup in ('sdk','rom'):
+        identity['sdk_profile'] = sdk_profile(profile, startup)
+    return identity
 
 
 def sdk_cache_directory(directory: Path, target=None, *, board=None, arm_profile=None,
@@ -101,6 +108,10 @@ class FirmwareBuild:
             raise RuntimeError("Firmware build timed out") from None
         if self.process.returncode:
             raise RuntimeError(log.strip() or "Firmware build failed")
+        if self.build_identity['startup'] == 'direct':
+            # A successful direct build can intentionally replace an SDK ELF
+            # at the same output path. Its previous SDK provenance is stale.
+            Path(str(self.output)+'.manifest.json').unlink(missing_ok=True)
         return log
 
     def cancel(self):

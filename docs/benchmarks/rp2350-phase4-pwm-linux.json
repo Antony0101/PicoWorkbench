@@ -1,0 +1,82 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-82f97f3e103b5961ceaa98c824515bf05ad5a285603bd5bcd1c3553b2621a952",
+  "date": "2026-12-14",
+  "environment": {
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "system": "Linux"
+  },
+  "limits": [
+    "Virtual system clock and functional timing, no bus-cycle or silicon sigma-delta accuracy",
+    "External B clock/gating and phase advance/retard rejected",
+    "Counter-above-TOP and disabling with pending TOP below CTR rejected",
+    "Only slices 0-7 expose outputs on GPIO0-29 in the RP2350A package",
+    "No RP2350 DMA, ADC or complete watchdog/power behavior yet",
+    "No physical Pico 2 comparison or leak sanitizer claim"
+  ],
+  "milestone": "rp2350-phase4-pwm",
+  "model_version": 7,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_contract": "passed",
+    "harness_log_sha256": "d42010a9ba19ba71afc89b36f9c0ce7de3d03df2eb9cc6a7e7834ba5adfe8ef7",
+    "harness_sha256": "eb4876739a80be91abe3f06d4efda85ab4e42368061d69f34b031d361e85cee7",
+    "max_clock": "150 MHz sleep waveform checked with budgets 1 and 4096",
+    "normal_contract": "passed",
+    "waveforms_slice11_irq8_irq9_and_reset": "passed twice with different budgets"
+  },
+  "package": {
+    "installed_sdk_pwm_waveform_wrap_irq_snapshots": "passed",
+    "installed_spi_i2c_math_uart_pico_regression_backend_isolation_gui": "passed",
+    "native_source_sha256": {
+      "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+      "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+      "engine/src/m33.c": "9685b5a87a1bc3f4250177d9349336631eeeb3ddaf0eee149f9ece100908fa2b",
+      "engine/src/peripherals.c": "3f1681e1dfd1cc5a4916da59627d9428aab186d4ee24e209bebe5a81c1977bf0",
+      "engine/src/rp2350.c": "9b02fd6aef0b88c274f1a727445b13e0ee14f4126c025ac0b17a99080321dc69",
+      "engine/src/rp2350_pwm.c": "3e85add7449c686faa4e995c7a8fc496c251fe7da7e5f05a101e989b0d3c0bcf",
+      "engine/src/rp2350_pwm.h": "dc67c6557fa31d8fa7b418e4d25cc4b8c9ee7a1b2c5db68cbc43cca4ec62373d",
+      "engine/src/target.c": "39b990a7691bc8929d8bc83fb2490f0174f418eff4a8b160af9ad7b5de92a3b7"
+    },
+    "report_timing": "Final validation evidence generated after packaging",
+    "runtime_test_sources_match_archive": true,
+    "sdist_sha256": "9cdb6e8871d2072c9330686533d257065c9283b01d34a7433bc7b634c1961664",
+    "wheel": "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl",
+    "wheel_sha256": "527862b8a346c6491e5f109d3d098222e8c53b970f07771d7efffe86b3826f5d"
+  },
+  "schema": 1,
+  "scope": "Twelve PWM slices, fractional/free-running/phase-correct counters, buffered CC/TOP, IRQ8/9, GPIO pads/overrides, reset, Runner and SDK example",
+  "source_sha256": {
+    "CMakeLists.txt": "f0559c77af0c45a641316476af225352b70dea2fdfc31bf314ae6b88806910a8",
+    "bindings/build.py": "79c5a7d9ccc626b6eeae60af4100862f57e3887729f85b36d7ec4b5e81a22546",
+    "engine/src/m33.c": "9685b5a87a1bc3f4250177d9349336631eeeb3ddaf0eee149f9ece100908fa2b",
+    "engine/src/rp2350.c": "9b02fd6aef0b88c274f1a727445b13e0ee14f4126c025ac0b17a99080321dc69",
+    "engine/src/rp2350_pwm.c": "3e85add7449c686faa4e995c7a8fc496c251fe7da7e5f05a101e989b0d3c0bcf",
+    "engine/src/rp2350_pwm.h": "dc67c6557fa31d8fa7b418e4d25cc4b8c9ee7a1b2c5db68cbc43cca4ec62373d",
+    "engine/src/sim_internal.h": "050348944a00c67931bc1f1b8d9a48c2e1797502347778a894daa223dcb7f77a",
+    "engine/src/target.c": "39b990a7691bc8929d8bc83fb2490f0174f418eff4a8b160af9ad7b5de92a3b7",
+    "examples/pico2-sdk-pwm.json": "2401853dd97a2558f73484b1314e1e8c4cc565edefd55ab6b8bf5526324ab9c5",
+    "firmware/rp2350_phase4/pwm.c": "3f8844b09ca9b3ac4136d5aa7cae84fa3c1cbb0a3de7f566360d74e630a0f33d",
+    "python/rp2040_sim/assets/sdk.CMakeLists.txt": "83adde26d0b036ceaee15c22f39601990274468501377ebbcfed0461afb25adb",
+    "python/rp2040_sim/gui/app.py": "88580fdb78a2ba8ae982c180ccb1706ed9dbf9760490b83d6fdede3fe2434677",
+    "python/rp2040_sim/gui/help_content.py": "0313e3caf504e949c807adf564b05f97e14e465c7351a9487ea53af67a472a1e",
+    "python/rp2040_sim/targets.py": "528077cc11298c5452e2d332d8246a89fa85b068fb643a254a2e1e13c6d7d483",
+    "tests/test_rp2350_pwm.py": "79a8eda4e6243d48d04e308f0f83fc4153610311ca863a38c2ebd744b2feda93",
+    "tests/test_target_engine.py": "7f891e408b5b68af861cffd9f261eab59b0f43748865c490e44a2271dee70c6d",
+    "tests/test_target_projects.py": "73ec3ea9380b680250f9ba7fb5bd78d646dd52eae6a86eef68f9e524922370a0",
+    "tests/test_target_views.py": "47bc3a1c8f996fe94354799199facf1de235913c3b491223d2abec1dfa506c2a"
+  },
+  "suite": {
+    "collected": 931,
+    "command": "QT_QPA_PLATFORM=offscreen QT_QPA_PLATFORMTHEME= QT_STYLE_OVERRIDE=Fusion RP2040_CODE_ASSIST=0 PICO_SDK_PATH=<pinned-sdk> PICO_BOOTROM_PATH=<b2-rom> .venv/bin/python -m pytest -q -o faulthandler_timeout=45",
+    "duration_seconds": 291.64,
+    "failed": 0,
+    "focused_pwm_gui": "47 passed",
+    "full_log_sha256": "fcc20f8285288328d59c6f7417b59f3863b9a80209879a83409623fea563009f",
+    "initial_run": "Interrupted after a GUI test stalled; that case passed alone and the clean full rerun passed",
+    "new_gui_cases": 1,
+    "new_pwm_cases": 34,
+    "passed": 913,
+    "skipped": 18
+  }
+}

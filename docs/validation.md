@@ -1,5 +1,109 @@
 # Validation
 
+## Pico 2 Phase 4 completed — 2026-12-14
+
+The clean full suite passed **951 tests**, with 18 optional skips. This adds
+21 ADC cases, 16 watchdog/POWMAN cases and a Runner dashboard acceptance case.
+The final ADC/system run passed 37 cases; target-session checks passed 61 cases
+after an older ADC-unavailable expectation was updated to verify acceptance.
+
+Coverage includes all five A-profile ADC inputs, the eight-entry FIFO, round
+robin, fractional pacing, clock gating, IRQ35 and replay. Watchdog tests cover
+feeding, tick control, timer/force reset, retained scratch/SRAM, normal SDK
+reboot and cold reset. POWMAN tests cover passwords, 64-bit rollover, IRQ45 and
+alarm programming without disturbing the running counter. The unmodified C
+dashboard has independent Pico 2 OLED, UART plot, bus, replay and Runner checks.
+The SDK ADC example runs on both Pico and Pico 2.
+
+Normal and ASan/UBSan native contracts passed. Dedicated native oracles exercised
+FIFO ordering, round robin, POWMAN IRQ45, watchdog timer/force reset, SDK GS/CRT
+restart and peripheral-only watchdog reset twice with different budgets
+(`detect_leaks=0`). The offline source-to-wheel and fresh installed-wheel SDK
+ADC/system/watchdog examples passed, along with dashboard/replay, existing
+PWM/SPI/I²C/math/UART, RP2040, private-backend isolation and GUI checks.
+
+The accepted functional subset and remaining power/boot limits are described in
+[Phase 4](rp2350-phase4.md). Exact source, binary and test identities are in the
+[validation record](benchmarks/rp2350-phase4-linux.json).
+
+## Pico 2 PWM, third Phase 4 delivery — 2026-12-14
+
+The clean full suite passed **913 tests**, with 18 optional skips, including
+34 new PWM cases and a new GUI frequency/duty case. Coverage includes all
+twelve slices, slice-11 IRQ8/9, reset/aliases, buffering, phase-correct endpoints,
+fractional division, GPIO mapping/pads/overrides and budget-independent sleeping
+waveforms. All 47 focused PWM/GUI checks passed. A separate 150 MHz waveform
+check also passed with small and large run budgets.
+
+Normal and ASan/UBSan native contracts passed. Native PWM oracles exercised
+waveforms, slice-11 interrupts through both outputs and reset twice with
+different budgets (`detect_leaks=0`). Offline source-to-wheel and installed SDK
+PWM/IRQ/snapshot checks passed alongside SPI, I²C, math, UART, RP2040 and GUI
+checks. The first full attempt stalled in an existing GUI test; that case
+passed alone and the clean full rerun completed. Accepted limits are in
+[PWM support](rp2350-phase4-pwm.md); exact identities/results are in
+[the validation record](benchmarks/rp2350-phase4-pwm-linux.json).
+
+## Pico 2 SPI master, second Phase 4 delivery — 2026-12-14
+
+The clean full suite passed **878 tests**, with 18 optional skips. Twenty-one
+SPI cases cover both controllers, IRQ31/32, FIFO order, overrun/drop/clear,
+reset, pause/reply tokens, pin roles and unsupported modes. Pinned SDK tests
+exercise all four Motorola modes and read/write/full-duplex APIs through
+internal and external loopback, with deterministic results across budgets.
+Normal and ASan/UBSan native contracts and SPI oracles passed. Offline source/
+wheel and installed-package SPI/I²C/math/UART/Pico/GUI checks also passed.
+Scope and identities are in [SPI support](rp2350-phase4-spi.md) and
+[the evidence](benchmarks/rp2350-phase4-spi-linux.json).
+
+## Pico 2 I²C, first Phase 4 delivery — 2026-12-14
+
+Ten new acceptance cases cover both I²C controllers, IRQ36/37, ACK/NACK,
+non-destructive peeks, reset, pending-request protection, SDK sensor transfers,
+budget determinism and OLED pad routing. All 38 final I²C/target-project checks
+passed. ASan/UBSan native oracles also exercised both controllers with ACK/NACK,
+IRQ and reset; the installed wheel built and ran the SDK sensor example.
+The full suite passed **857 tests**, with 18 optional skips. The accepted subset
+and example are in [Pico 2 I²C](rp2350-phase4-i2c.md).
+
+## Pico 2 SDK coprocessors and ordinary defaults — 2026-12-14
+
+The full suite, including Phase 0 feasibility probes, passed **847 tests** with
+18 optional skips. The SDK acceptance uses upstream GPIO/VFP/DCP settings and
+unmodified pinned Raspberry Pi blink, serial and DCP examples. Numeric oracles
+cover canned arithmetic, conversion boundaries, signed zero, NaNs/infinities and
+denormal flushing; interrupt, IT/permission, RCP assertion and reset checks also
+pass. Normal and ASan/UBSan C contracts execute SDK UART and interrupted DCP
+math twice with reset and different budgets (`detect_leaks=0`). The exact scope,
+packaging checks and remaining hardware gates are in the
+[profile guide](rp2350-phase3.md) and
+[follow-up evidence](benchmarks/rp2350-phase3-coproc-linux.json).
+
+## Pico 2 configured SDK shortcut — 2026-12-14
+
+The application suite excluding unchanged Phase 0 feasibility probes passed
+**764 tests**, with 18 optional skips, in disjoint batches. SDK acceptance covers
+standalone/imported builds, data/BSS and stack setup, clocks/locks, RAM vectors,
+blink/UART/timer callbacks, FP and compiler double math, profile/provenance
+rejection, source mutation and GUI save/reopen/reconstruction. Normal and
+ASan/UBSan native contracts passed with a real Pico 2 SDK image; an offline
+source/wheel build and installed-wheel SDK CLI/GUI checks passed. Scope, the
+serial GUI timing rerun, and remaining gates are recorded in the
+[SDK profile guide](rp2350-phase3.md) and
+[evidence](benchmarks/rp2350-phase3-linux.json).
+
+## RP2350 Arm direct-load preview — 2026-12-13
+
+All 810 collected checks were covered in disjoint batches: **787 passed and
+23 optional checks skipped**. The new preview includes 48 M33 CPU, 22 hardware,
+eight public preview/CLI and five private-backend tests, alongside RP2040 and
+desktop regressions. The final native extension, normal and ASan/UBSan CMake
+contracts, offline source/wheel builds, and wheel Pico/Pico 2 CLI/GUI checks
+passed. Scope, skip categories, artifact identities and unsupported behavior
+are recorded in the [Pico 2 preview guide](rp2350-phase2.md) and
+[evidence](benchmarks/rp2350-phase2-linux.json). The earlier sections below are
+historical results for their respective revisions.
+
 ## Contextual help — 2026-12-10
 
 The Linux/offscreen suite passed **456 tests**, with 47 optional-prerequisite
@@ -257,3 +361,122 @@ GUI pause latency. On the Linux WSL2 x86-64/Python 3.12.3 reference environment:
 These host-specific samples are not a universal latency guarantee. The broader
 GUI regression checks retain a loose 500 ms CI ceiling. Physical Pico and other
 OS validation remain open because neither is available in this workspace.
+
+
+## RP2350 Phases 5 and 6
+
+Target model 10 delivers PIO0–2, sixteen DMA channels/four IRQ outputs and both
+M33 cores for the documented privileged Arm Secure direct/SDK C profiles.
+The [PIO/DMA contract](rp2350-phase5.md) and [two-core contract](rp2350-phase6.md)
+state the functional timing and unsupported mode/protection/boot boundaries.
+
+The complete 1,065-case collection was covered across regression batches and
+targeted reruns: **1,047 verified cases, 18 optional skips**. The broad core batch
+had one GUI wait timeout; after yielding Python time in the test wait helper,
+all 13 GUI tests passed. The MicroPython panel case and remaining panel/target
+view batches also passed. Timeouts and functional assertions were retained.
+The final two external SPI/I²C DMA requests during WFI were added after the broad
+collection; all 142 M33 CPU, PIO/DMA and multicore oracles passed on the final
+native build. This records complete case coverage, rather than one monolithic
+process result.
+
+Normal and ASan/UBSan C contracts passed, including both SDK PIO2/DMA13/15 and
+two-core firmware under each build. A fresh offline source-to-wheel build passed
+installed-package SDK builds, snapshots, reset, portable project saving, two-core
+recording/replay, stock-Unicorn global-load isolation, RP2040 smoke, CLI and
+four-view GUI run/pause/reset/shutdown checks outside the checkout. Native source
+and fixture hashes in the source archive match the final checkout.
+
+The [Phase 5/6 validation record](benchmarks/rp2350-phase56-linux.json) retains
+raw batch results, resolved GUI node, final focused results, compiler/backend
+identity, source and package hashes, and scope limits. No physical Pico 2 or
+leak-sanitizer result is claimed. Phase 7 protection/authentic ROM boot and Phase
+8 Pico 2 MicroPython remain open.
+
+
+## RP2350 Phase 7 Secure MPU first step
+
+Model 11 adds the eight-region Secure MPU and MemManage recovery on both Arm
+cores. This completes the first Phase 7 step; unprivileged execution, SAU and
+security transitions, peripheral access control, and authentic ROM/UF2 boot
+remain open. See the [MPU contract and examples](rp2350-phase7-mpu.md).
+
+The selected regression batches passed **706 tests**: 307 MPU/CPU/multicore/
+PIO-DMA/target/GUI/backend checks, 185 RP2040 CPU/IRQ/peripheral checks, and 214
+SDK/coprocessor/peripheral/project checks. The 50 MPU-specific compiler-built
+oracles are included in the 307 count. No complete-suite result is claimed.
+
+Normal and ASan/UBSan native contracts and direct/SDK recovery/reset firmware
+oracles passed. A fresh offline source-to-wheel build passed installed-package
+MPU builds, fault recovery, reset, portable saves, expected CLI breakpoint exit,
+stock-Unicorn isolation, RP2040 smoke and four-view GUI inspection/step/reset/
+shutdown checks outside the checkout. Archived source hashes match the final
+native/Python/fixture sources.
+
+One host Python 3.14 process crashed during import/pending-call startup before
+its selected firmware build ran. The recorded stack showed no simulator frame;
+isolated ROM-shortcut and watchdog tests, the subsequent regression batches and
+native/sanitizer/package checks passed. No reproduced simulator cause was
+established. No core was extracted or system settings changed.
+
+Exact outputs, hashes, scope and limitations are retained in the
+[Secure MPU validation record](benchmarks/rp2350-phase7-mpu-linux.json).
+
+## RP2350 Phase 7 Secure unprivileged Thread mode
+
+Model 12 adds Secure user-mode execution on both Arm cores, privileged SVC
+services, user MPU/coprocessor permissions and precise PPB BusFault recovery.
+The Runner exposes effective Thread/Handler privilege and per-core fault state.
+See the [user-mode contract and examples](rp2350-phase7-unprivileged.md).
+SAU/Secure–Non-secure transitions, ACCESSCTRL, authentic ROM/UF2 boot and
+Phase 8 MicroPython remain open.
+
+The selected regression batches passed **761 tests**: 362 CPU/MPU/multicore/
+PIO-DMA/target/GUI/private-backend checks, 185 RP2040 CPU/IRQ/peripheral checks,
+and 214 SDK/coprocessor/peripheral/project checks. The 51 new user-mode oracles
+and 50 earlier MPU oracles are included in 362. No complete-suite result is
+claimed. Nested handler promotion, both Thread stacks, masked SVC, forced user
+LDRT/STRT, destination unstack permissions and per-core privilege/fault isolation
+have compiler-built checks.
+
+Normal and ASan/UBSan native contracts passed, together with direct/SDK
+user-mode/SVC/MPU recovery and reset oracles using two instruction budgets under
+both native builds. Leak detection was disabled for sanitizer runs. A fresh
+offline source-to-wheel build passed installed-package direct/SDK builds,
+recovery, fault snapshots, reset, portable saves, expected CLI breakpoint exit,
+stock-Unicorn isolation, RP2040 smoke and four-view GUI inspection/step/reset/
+shutdown checks outside the checkout. Archived native/Python/fixture source
+hashes match the final checkout. No physical Pico 2 result is claimed.
+
+Exact counts, output hashes, backend identity, source/package hashes and scope
+are retained in the [Secure user-mode validation record](benchmarks/rp2350-phase7-unprivileged-linux.json).
+
+## RP2350 Phase 7 protection and authentic A2 ROM boot
+
+Model 13 completes the documented [Phase 7 profile](rp2350-phase7.md): SAU/IDAU,
+banked protection/state, integer security gateways/calls, ACCESSCTRL, separate
+SIO banks, GPIO filtering and ordinary Arm Secure flash boot through the pinned
+real A2 ROM. Cross-domain FP, authenticated boot/provisioning, flash programming,
+USB/BOOTSEL and authentic core-1 ROM startup remain explicit exclusions.
+
+The full offscreen regression run reported 1,237 passes, 25 skips and one test
+that lacked its SDK path. Rechecking all four startup GUI tests with the pinned
+SDK configured passed, resolving that failure and running one previously skipped
+SDK test. This gives **1,239 distinct passing checks and 24 optional skips**, with
+no unresolved failure. The 88 focused security/access/image/real-ROM cases are
+included in these counts. An additional GUI oracle verifies Non-secure mode and
+both stack banks in the inspector.
+
+Normal and ASan/UBSan native contracts passed. Separate native oracles ran the
+gateway/SecureFault program and the real-ROM SDK SVC/MPU example using instruction
+budgets 1 and 4,096, checked expected UART/state and rejected a changed ROM without
+replacing the active program. Leak detection was disabled. Source/wheel checks
+verify private backend packaging, ROM exclusion, installed builds, reset, portable
+saving, CLI output and the four-view GUI outside the checkout.
+
+The inherited desktop Qt platform could not initialize inside the sandbox;
+offscreen/Fusion resolved that test-launch abort. RP2040 ROM tests used the
+already available, hash-verified local B2 resource. No physical hardware, complete
+silicon-errata, cryptographic assurance or leak-sanitizer result is claimed.
+Exact logs, hashes, scope and artifact identities are in the
+[Phase 7 validation record](benchmarks/rp2350-phase7-linux.json).

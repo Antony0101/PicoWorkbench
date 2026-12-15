@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 PIO2 and DMA13/15",
+  "builtin": "",
+  "source_text": "/* Pico 2: PIO2 SM3 drives/samples GP25. DMA13 supplies eight words;\n * DMA15 records them, then IRQ3 wakes the CPU and the example halts. */\n#include \"pico/stdlib.h\"\n#include \"hardware/pio.h\"\n#include \"hardware/dma.h\"\n#include \"hardware/irq.h\"\nstatic const uint16_t instructions[] = {0x80a0, 0x6001, 0x4001, 0x8020};\nstatic const struct pio_program program = {\n    .instructions=instructions, .length=4, .origin=-1,\n    .pio_version=1, .used_gpio_ranges=2\n};\nstatic const uint32_t sent[8] = {0,1,0,1,1,0,0,1};\nvolatile uint32_t received[8], completed;\nstatic void on_dma(void) {\n    dma_irqn_acknowledge_channel(3, 15);\n    ++completed;\n}\nint main(void) {\n    PIO pio = pio2; uint sm = 3;\n    uint offset = pio_add_program(pio, &program);\n    pio_gpio_init(pio, 25);\n    pio_sm_config config = pio_get_default_sm_config();\n    sm_config_set_wrap(&config, offset, offset+3);\n    sm_config_set_out_pins(&config, 25, 1);\n    sm_config_set_in_pins(&config, 25);\n    sm_config_set_in_pin_count(&config, 1);\n    sm_config_set_in_shift(&config, false, false, 32);\n    sm_config_set_clkdiv(&config, 2.5f);\n    pio_sm_init(pio, sm, offset, &config);\n    pio_sm_set_consecutive_pindirs(pio, sm, 25, 1, true);\n    dma_channel_claim(13); dma_channel_claim(15);\n    dma_channel_config tx = dma_channel_get_default_config(13);\n    channel_config_set_transfer_data_size(&tx, DMA_SIZE_32);\n    channel_config_set_read_increment(&tx, true);\n    channel_config_set_write_increment(&tx, false);\n    channel_config_set_dreq(&tx, pio_get_dreq(pio, sm, true));\n    dma_channel_configure(13, &tx, &pio->txf[sm], sent, 8, false);\n    dma_channel_config rx = dma_channel_get_default_config(15);\n    channel_config_set_transfer_data_size(&rx, DMA_SIZE_32);\n    channel_config_set_read_increment(&rx, false);\n    channel_config_set_write_increment(&rx, true);\n    channel_config_set_dreq(&rx, pio_get_dreq(pio, sm, false));\n    dma_channel_configure(15, &rx, (void*)received, &pio->rxf[sm], 8, false);\n    irq_set_exclusive_handler(DMA_IRQ_3, on_dma);\n    dma_irqn_set_channel_enabled(3, 15, true);\n    irq_set_enabled(DMA_IRQ_3, true);\n    dma_start_channel_mask((1u<<13)|(1u<<15));\n    pio_sm_set_enabled(pio, sm, true);\n    while (!completed) __asm volatile(\"wfi\");\n    pio_sm_set_enabled(pio, sm, false);\n    __breakpoint();\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "PIO2 SM3",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "GP25 DMA waveform",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

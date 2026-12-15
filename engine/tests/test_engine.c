@@ -27,7 +27,7 @@ static void target_contract(void) {
     assert(rp2040.flash_size == 0x200000 && rp2040.ram_size == 0x42000);
     assert(rp2040.irq_count == 32 && rp2040.irq_bank_count == 1);
     assert(rp2040.pwm_slice_count == 8 && rp2040.pio_count == 2 && rp2040.dma_channel_count == 12);
-    assert(!rp2350.execution_supported && rp2350.target_id == SIM_TARGET_RP2350A_ARM_S);
+    assert(rp2350.execution_supported && rp2350.target_id == SIM_TARGET_RP2350A_ARM_S);
     assert(rp2350.flash_base == 0x10000000 && rp2350.flash_size == 0x400000);
     assert(rp2350.ram_base == 0x20000000 && rp2350.ram_size == 0x82000);
     assert(rp2350.gpio_count == 30 && rp2350.core_count == 2 && rp2350.irq_count == 52 && rp2350.irq_bank_count == 2);
@@ -52,7 +52,7 @@ static void target_contract(void) {
     sim_snapshot_v2_t snapshot;
     assert(sim_snapshot_v2(next, &snapshot, sizeof(snapshot)) == 0);
     assert(snapshot.version == 2 && snapshot.struct_size == sizeof(snapshot));
-    assert(!snapshot.available && snapshot.target_id == 1 && !snapshot.loaded);
+    assert(snapshot.available && snapshot.target_id == 1 && !snapshot.loaded);
     assert(snapshot.clock_hz == 150000000 && snapshot.stop_reason == SIM_NO_IMAGE);
     sim_snapshot_v2_t protected_snapshot;
     memset(&snapshot, 0xa5, sizeof(snapshot)); protected_snapshot = snapshot;
@@ -64,41 +64,67 @@ static void target_contract(void) {
     sim_pwm_snapshot_v2_t pwm;
     for (unsigned slice = 0; slice < 12; slice++) {
         assert(sim_pwm_snapshot_v2(next, slice, &pwm, sizeof(pwm)) == 0);
-        assert(pwm.slice == slice && !pwm.available && !pwm.csr && !pwm.top);
+        assert(pwm.slice == slice && pwm.available && !pwm.csr && pwm.div == 16 && pwm.top == 65535);
     }
     assert(sim_pwm_snapshot_v2(next, 12, &pwm, sizeof(pwm)) < 0);
     assert(sim_pwm_snapshot_v2(next, 0, &pwm, sizeof(pwm) - 1) < 0);
     sim_pio_snapshot_v2_t pio;
     for (unsigned block = 0; block < 3; block++) {
         assert(sim_pio_snapshot_v2(next, block, &pio, sizeof(pio)) == 0);
-        assert(pio.block == block && !pio.available && !pio.state.sm[3].enabled);
+        assert(pio.block == block && pio.available && !pio.state.sm[3].enabled);
     }
     assert(sim_pio_snapshot_v2(next, 3, &pio, sizeof(pio)) < 0);
     sim_dma_channel_snapshot_v2_t channel;
     for (unsigned number = 0; number < 16; number++) {
         assert(sim_dma_channel_snapshot_v2(next, number, &channel, sizeof(channel)) == 0);
-        assert(channel.channel == number && !channel.available && !channel.state.ctrl);
+        assert(channel.channel == number && channel.available && !channel.state.ctrl);
     }
     assert(sim_dma_channel_snapshot_v2(next, 16, &channel, sizeof(channel)) < 0);
     sim_dma_irq_snapshot_v2_t irq;
     for (unsigned number = 0; number < 4; number++) {
         assert(sim_dma_irq_snapshot_v2(next, number, &irq, sizeof(irq)) == 0);
-        assert(irq.irq == number && !irq.available && !irq.intr && !irq.ints);
+        assert(irq.irq == number && irq.available && !irq.intr && !irq.ints);
     }
     assert(sim_dma_irq_snapshot_v2(next, 4, &irq, sizeof(irq)) < 0);
     sim_core_snapshot_v2_t core;
     sim_irq_bank_snapshot_v2_t bank;
     for (unsigned number = 0; number < 2; number++) {
         assert(sim_core_snapshot_v2(next, number, &core, sizeof(core)) == 0);
-        assert(core.core == number && !core.available && !core.state.launched);
+        assert(core.core == number && core.available);
         for (unsigned index = 0; index < 2; index++) {
             assert(sim_irq_bank_snapshot_v2(next, number, index, &bank, sizeof(bank)) == 0);
-            assert(bank.core == number && bank.bank == index && !bank.available && !bank.enabled);
+            assert(bank.core == number && bank.bank == index && bank.available && !bank.enabled);
         }
     }
     assert(sim_core_snapshot_v2(next, 2, &core, sizeof(core)) < 0);
     assert(sim_irq_bank_snapshot_v2(next, 0, 2, &bank, sizeof(bank)) < 0);
     assert(sim_irq_bank_snapshot_v2(next, 2, 0, &bank, sizeof(bank)) < 0);
+
+    sim_mpu_snapshot_v2_t mpu, mpu_copy;
+    for (unsigned i = 0; i < 2; i++) {
+        assert(sim_mpu_snapshot_v2(next, i, &mpu, sizeof(mpu)) == 0);
+        assert(mpu.available && mpu.core == i && mpu.region_count == 8 && mpu.type == 0x800);
+        assert(!mpu.ctrl && !mpu.cfsr && !mpu.mmfar && !mpu.rbar[7] && !mpu.rlar[7]);
+    }
+    memset(&mpu, 0xa5, sizeof(mpu)); mpu_copy = mpu;
+    assert(sim_mpu_snapshot_v2(next, 2, &mpu, sizeof(mpu)) < 0);
+    assert(!memcmp(&mpu, &mpu_copy, sizeof(mpu)));
+    assert(sim_mpu_snapshot_v2(next, 0, &mpu, sizeof(mpu)-1) < 0);
+    assert(!memcmp(&mpu, &mpu_copy, sizeof(mpu)));
+    assert(sim_mpu_snapshot_v2(old, 1, &mpu, sizeof(mpu)) == 0 && !mpu.available && !mpu.region_count);
+
+    sim_fault_snapshot_v2_t faults, faults_copy;
+    for (unsigned i = 0; i < 2; i++) {
+        assert(!sim_fault_snapshot_v2(next, i, &faults, sizeof(faults)));
+        assert(faults.available && faults.core == i && faults.struct_size == sizeof(faults));
+        assert(!faults.cfsr && !faults.hfsr && !faults.mmfar && !faults.bfar && !faults.shcsr);
+    }
+    memset(&faults, 0xa5, sizeof(faults)); faults_copy = faults;
+    assert(sim_fault_snapshot_v2(next, 2, &faults, sizeof(faults)) < 0);
+    assert(!memcmp(&faults, &faults_copy, sizeof(faults)));
+    assert(sim_fault_snapshot_v2(next, 0, &faults, sizeof(faults)-1) < 0);
+    assert(!memcmp(&faults, &faults_copy, sizeof(faults)));
+    assert(!sim_fault_snapshot_v2(old, 1, &faults, sizeof(faults)) && !faults.available);
 
     /* Fixed ABI-1 arrays must reject the larger target without touching output. */
     sim_snapshot_t legacy, legacy_copy;
@@ -114,17 +140,17 @@ static void target_contract(void) {
     memset(&cores, 0xa5, sizeof(cores)); cores_copy = cores;
     assert(sim_cores_snapshot(next, &cores) < 0 && memcmp(&cores, &cores_copy, sizeof(cores)) == 0);
     unsigned char bytes[4] = {0};
-    assert(sim_peek_memory(next, 0x20000000, bytes, sizeof(bytes)) < 0);
+    assert(sim_peek_memory(next, 0x20000000, bytes, sizeof(bytes)) == 0);
     assert(sim_load_elf(next, bytes, sizeof(bytes)) < 0);
     assert(sim_load_elf_sdk(next, bytes, sizeof(bytes)) < 0);
     assert(sim_load_flash(next, bytes, sizeof(bytes), bytes, sizeof(bytes)) < 0);
     assert(sim_load_uf2(next, bytes, sizeof(bytes), bytes, sizeof(bytes)) < 0);
-    assert(sim_reset(next) < 0 && sim_run_until(next, 1, 1) == SIM_FAULT && sim_step(next) == SIM_FAULT);
-    assert(sim_connect_gpio(next, 0, 0) < 0 && sim_breakpoint(next, 0x10000000, 1) < 0);
-    assert(sim_schedule_gpio(next, 0, 0, SIM_LOW) < 0 && sim_schedule_uart(next, 0, 0, 'A') < 0);
-    assert(sim_schedule_adc(next, 0, 0, 0) < 0 && strstr(sim_error(next), "Phase 2"));
-    sim_device_request_t request;
-    assert(sim_get_device_request(next, &request) < 0 && sim_complete_device_request(next, 1, 0, 0) < 0);
+    assert(sim_reset(next) == 0 && sim_run_until(next, 1, 1) == SIM_NO_IMAGE && sim_step(next) == SIM_NO_IMAGE);
+    assert(sim_connect_gpio(next, 0, 0) == 0 && sim_breakpoint(next, 0x10000000, 1) == 0);
+    assert(sim_schedule_gpio(next, 0, 0, SIM_LOW) == 0 && sim_schedule_uart(next, 0, 0, 'A') == 0);
+    assert(sim_schedule_adc(next, 0, 5, 0) < 0);
+    assert(sim_schedule_adc(next, 0, 4, 4095) == 0);
+    assert(sim_reset(next) == 0);
     assert(sim_snapshot_v2(next, &snapshot, sizeof(snapshot)) == 0);
     assert(snapshot.stop_reason == SIM_NO_IMAGE && !snapshot.loaded && !snapshot.instructions && !snapshot.time_ns);
 
@@ -185,7 +211,171 @@ static int fixture_smoke(const char *path, int sdk) {
     free(events); sim_destroy(s); return 0;
 }
 
+static void pico2_sdk_image(const char *path) {
+    FILE *file = fopen(path, "rb"); assert(file);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    long length = ftell(file); assert(length > 0);
+    rewind(file);
+    unsigned char *data = malloc((size_t)length); assert(data);
+    assert(fread(data, 1, (size_t)length, file) == (size_t)length);
+    fclose(file);
+    sim_t *s = sim_create_target(SIM_TARGET_RP2350A_ARM_S, 1000000); assert(s);
+    assert(sim_load_elf_sdk(s, data, (size_t)length) == 0); free(data);
+    for (unsigned repeat = 0; repeat < 2; repeat++) {
+        int reason = SIM_BUDGET;
+        unsigned loops = 0, uart = 0;
+        while (reason == SIM_BUDGET && loops++ < 1000) {
+            reason = sim_run_until(s, 1100000000, repeat ? 257 : 4096);
+            sim_event_t events[128]; size_t count;
+            while ((count = sim_drain_events(s, events, 128)))
+                for (size_t i = 0; i < count; i++) uart += events[i].kind == SIM_EVENT_UART;
+        }
+        if (reason != SIM_DEADLINE) fprintf(stderr, "%s\n", sim_error(s));
+        assert(reason == SIM_DEADLINE && uart > 0);
+        sim_core_snapshot_v2_t core;
+        assert(sim_core_snapshot_v2(s, 0, &core, sizeof(core)) == 0 && core.available);
+        assert(core.state.vtor >= 0x20000000 && core.state.vtor < 0x20082000);
+        assert(core.msplim == 0); /* Upstream SDK default: guards off. */
+        assert(sim_reset(s) == 0);
+    }
+    sim_destroy(s);
+    puts("Pico 2 SDK native image contract passed");
+}
+
+static void pico2_math_image(const char *path, uint32_t results, uint32_t nested) {
+    FILE *file = fopen(path, "rb"); assert(file);
+    assert(fseek(file, 0, SEEK_END) == 0);
+    long length = ftell(file); assert(length > 0); rewind(file);
+    uint8_t *data = malloc((size_t)length); assert(data);
+    assert(fread(data, 1, (size_t)length, file) == (size_t)length); fclose(file);
+    sim_t *s = sim_create_target(SIM_TARGET_RP2350A_ARM_S, 1000000); assert(s);
+    assert(sim_load_elf_sdk(s, data, (size_t)length) == 0); free(data);
+    const double expected[7] = {3.75, -1.25, 3.125, .5, 1.5811388300841898, 3.25, 3.75};
+    for (unsigned repeat = 0; repeat < 2; repeat++) {
+        int reason = SIM_BUDGET;
+        unsigned loops = 0;
+        while (reason == SIM_BUDGET && loops++ < 1000)
+            reason = sim_run_until(s, 100000000, repeat ? 257 : 4096);
+        if (reason != SIM_BREAKPOINT) fprintf(stderr, "%s\n", sim_error(s));
+        assert(reason == SIM_BREAKPOINT);
+        double actual[7], inner;
+        assert(sim_peek_memory(s, results, (uint8_t *)actual, sizeof(actual)) == 0);
+        assert(memcmp(actual, expected, sizeof(actual)) == 0);
+        assert(sim_peek_memory(s, nested, (uint8_t *)&inner, sizeof(inner)) == 0 && inner == 3.125);
+        assert(sim_reset(s) == 0);
+    }
+    sim_destroy(s);
+    puts("Pico 2 SDK DCP interrupted math native contract passed");
+}
+
+static void pico2_late_phase_image(const char *path, int multicore) {
+    FILE *file = fopen(path, "rb"); assert(file);
+    assert(fseek(file, 0, SEEK_END) == 0); long length = ftell(file); rewind(file);
+    unsigned char *bytes = malloc((size_t)length); assert(bytes);
+    assert(fread(bytes, 1, (size_t)length, file) == (size_t)length); fclose(file);
+    sim_t *s = sim_create_target(SIM_TARGET_RP2350A_ARM_S, 150000000); assert(s);
+    assert(sim_load_elf_sdk(s, bytes, (size_t)length) == 0); free(bytes);
+    unsigned lines = 0, edges = 0; int reason = SIM_BUDGET;
+    for (unsigned n = 0; n < 100000 && reason == SIM_BUDGET; n++) {
+        reason = sim_run_until(s, 3000000000ull, 257);
+        if (reason == SIM_FAULT) fprintf(stderr, "%s\n", sim_error(s));
+        assert(reason == SIM_BUDGET || reason == SIM_BREAKPOINT);
+        sim_event_t events[4096]; size_t count = sim_drain_events(s, events, 4096);
+        for (size_t i = 0; i < count; i++) {
+            if (events[i].kind == SIM_EVENT_UART && events[i].value == 10) lines++;
+            if (events[i].kind == SIM_EVENT_GPIO && events[i].source == 25 && events[i].value <= 1) edges++;
+        }
+    }
+    assert(reason == SIM_BREAKPOINT && edges >= 5);
+    sim_multicore_snapshot_v2_t meta;
+    assert(sim_multicore_snapshot_v2(s, &meta, sizeof(meta)) == 0 && meta.available && !meta.spinlocks);
+    sim_core_snapshot_v2_t core;
+    assert(sim_core_snapshot_v2(s, 1, &core, sizeof(core)) == 0 && core.available);
+    if (multicore) assert(core.state.launched && core.state.instructions && meta.boot_stage == 6 && lines == 8);
+    else {
+        assert(!core.state.launched);
+        for (unsigned ch = 13; ch <= 15; ch += 2) {
+            sim_dma_channel_snapshot_v2_t dma;
+            assert(sim_dma_channel_snapshot_v2(s, ch, &dma, sizeof(dma)) == 0 && dma.available);
+            assert(!dma.state.remaining && !(dma.state.ctrl & (1u << 26)));
+        }
+        sim_pio_snapshot_v2_t pio;
+        assert(sim_pio_snapshot_v2(s, 2, &pio, sizeof(pio)) == 0 && pio.available && !pio.state.sm[3].enabled);
+    }
+    assert(sim_reset(s) == 0);
+    assert(sim_multicore_snapshot_v2(s, &meta, sizeof(meta)) == 0 && meta.boot_stage == 0 && !meta.doorbells[0] && !meta.doorbells[1]);
+    assert(sim_core_snapshot_v2(s, 1, &core, sizeof(core)) == 0 && !core.state.launched);
+    sim_destroy(s); puts("Pico 2 PIO/DMA or two-core SDK native oracle passed");
+}
+
+static void pico2_mpu_image(const char *path, int sdk) {
+    FILE *file = fopen(path, "rb"); assert(file);
+    assert(!fseek(file, 0, SEEK_END)); long length = ftell(file); rewind(file);
+    unsigned char *data = malloc((size_t)length); assert(data);
+    assert(fread(data, 1, (size_t)length, file) == (size_t)length); fclose(file);
+    for (unsigned run = 0; run < 2; run++) {
+        sim_t *s = sim_create_target(SIM_TARGET_RP2350A_ARM_S, 150000000); assert(s);
+        assert((sdk ? sim_load_elf_sdk(s, data, (size_t)length) : sim_load_elf(s, data, (size_t)length)) == 0);
+        int reason = SIM_BUDGET;
+        unsigned budget = run ? 4096 : 7;
+        for (unsigned n = 0; n < 100000 && reason == SIM_BUDGET; n++) reason = sim_run_until(s, 100000000, budget);
+        if (reason == SIM_FAULT) fprintf(stderr, "%s\n", sim_error(s));
+        assert(reason == SIM_BREAKPOINT);
+        sim_mpu_snapshot_v2_t mpu;
+        assert(!sim_mpu_snapshot_v2(s, 0, &mpu, sizeof(mpu)) && mpu.available && mpu.ctrl == 5);
+        assert(mpu.type == 0x800 && mpu.region_count == 8 && mpu.cfsr == 0x82 && !mpu.hfsr);
+        assert((mpu.rbar[7] & 5) == 5 && mpu.mmfar == (mpu.rbar[7] & ~31u));
+        uint8_t bytes[4]; assert(!sim_peek_memory(s, mpu.mmfar, bytes, 4));
+        assert(bytes[0] == 0xdd && bytes[1] == 0xcc && bytes[2] == 0xbb && bytes[3] == 0xaa);
+        assert(!sim_mpu_snapshot_v2(s, 1, &mpu, sizeof(mpu)) && !mpu.ctrl && !mpu.cfsr);
+        assert(!sim_reset(s));
+        assert(!sim_mpu_snapshot_v2(s, 0, &mpu, sizeof(mpu)) && !mpu.ctrl && !mpu.rbar[7] && !mpu.cfsr);
+        sim_destroy(s);
+    }
+    free(data); puts("Pico 2 Secure MPU native recovery and reset oracle passed");
+}
+
+static void pico2_user_image(const char *path, int sdk) {
+    FILE *file = fopen(path, "rb"); assert(file);
+    assert(!fseek(file, 0, SEEK_END)); long length = ftell(file); rewind(file);
+    unsigned char *data = malloc((size_t)length); assert(data);
+    assert(fread(data, 1, (size_t)length, file) == (size_t)length); fclose(file);
+    for (unsigned run = 0; run < 2; run++) {
+        sim_t *s = sim_create_target(SIM_TARGET_RP2350A_ARM_S, 150000000); assert(s);
+        assert(!(sdk ? sim_load_elf_sdk(s, data, (size_t)length) : sim_load_elf(s, data, (size_t)length)));
+        int reason = SIM_BUDGET;
+        for (unsigned n = 0; n < 100000 && reason == SIM_BUDGET; n++) reason = sim_run_until(s, 100000000, run ? 4096 : 7);
+        if (reason == SIM_FAULT) fprintf(stderr, "%s\n", sim_error(s));
+        assert(reason == SIM_BREAKPOINT);
+        sim_mpu_snapshot_v2_t mpu; sim_core_snapshot_v2_t core; sim_fault_snapshot_v2_t faults;
+        assert(!sim_mpu_snapshot_v2(s, 0, &mpu, sizeof(mpu)) && mpu.ctrl == 5 && mpu.cfsr == 0x82);
+        assert(mpu.mmfar == (mpu.rbar[2] & ~31u) && (mpu.rbar[2] & 7) == 1);
+        assert(!sim_core_snapshot_v2(s, 0, &core, sizeof(core)) && !(core.state.control & 1));
+        assert(!sim_fault_snapshot_v2(s, 0, &faults, sizeof(faults)) && faults.cfsr == 0x82 && !faults.bfar && !faults.hfsr);
+        uint8_t bytes[4]; assert(!sim_peek_memory(s, mpu.mmfar, bytes, 4));
+        assert(bytes[0] == 0x88 && bytes[1] == 0x77 && bytes[2] == 0x66 && bytes[3] == 0x55);
+        sim_snapshot_v2_t state; assert(!sim_snapshot_v2(s, &state, sizeof(state)) && (state.gpio_out & (1u << 25)));
+        assert(!sim_reset(s));
+        for (unsigned c = 0; c < 2; c++) {
+            assert(!sim_fault_snapshot_v2(s, c, &faults, sizeof(faults)) && !faults.cfsr && !faults.bfar && !faults.hfsr);
+            assert(!sim_core_snapshot_v2(s, c, &core, sizeof(core)) && !core.state.control);
+        }
+        sim_destroy(s);
+    }
+    free(data); puts("Pico 2 Secure user mode, SVC and MPU native oracle passed");
+}
+
 int main(int argc, char **argv) {
+    if (argc == 3 && strcmp(argv[1], "--pico2-user") == 0) { pico2_user_image(argv[2], 0); return 0; }
+    if (argc == 3 && strcmp(argv[1], "--pico2-sdk-user") == 0) { pico2_user_image(argv[2], 1); return 0; }
+    if (argc == 3 && strcmp(argv[1], "--pico2-mpu") == 0) { pico2_mpu_image(argv[2], 0); return 0; }
+    if (argc == 3 && strcmp(argv[1], "--pico2-sdk-mpu") == 0) { pico2_mpu_image(argv[2], 1); return 0; }
+    if (argc == 3 && strcmp(argv[1], "--pico2-multicore") == 0) { pico2_late_phase_image(argv[2], 1); return 0; }
+    if (argc == 3 && strcmp(argv[1], "--pico2-pio-dma") == 0) { pico2_late_phase_image(argv[2], 0); return 0; }
+    if (argc == 5 && strcmp(argv[1], "--pico2-math") == 0) {
+        pico2_math_image(argv[2], (uint32_t)strtoul(argv[3], NULL, 0), (uint32_t)strtoul(argv[4], NULL, 0)); return 0;
+    }
+    if (argc == 3 && strcmp(argv[1], "--pico2-sdk") == 0) { pico2_sdk_image(argv[2]); return 0; }
     if (argc == 2) return fixture_smoke(argv[1], 0);
     if (argc == 3 && strcmp(argv[1], "--sdk") == 0) return fixture_smoke(argv[2], 1);
     target_contract();

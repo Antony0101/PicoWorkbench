@@ -17,13 +17,12 @@ def test_pico2_simulation_is_editable_metadata_without_loading_pico_assets():
     sim = Simulation(project)
     try:
         assert sim.engine.target.board == 'pico2'
-        assert not sim.engine.snapshot().available
+        assert sim.engine.snapshot().available
         assert not sim.image
         assert sim.pin_for_component['led1'] == 25
         before = sim.engine.snapshot()
-        with pytest.raises(SimulationError, match='Phase 2'):
-            sim.button('button1', True)
-        assert not sim.pressed
+        sim.button('button1', True)
+        assert 'button1' in sim.pressed
         assert sim.engine.snapshot() == before
     finally:
         sim.close()
@@ -107,7 +106,7 @@ def test_worker_switches_to_pico2_without_firmware_fallback():
     assert packets[-1]['target'].board == 'pico2'
     assert len(packets[-1]['pio']) == 3
     assert len(packets[-1]['dma'].channels) == 16
-    assert not packets[-1]['state'].available
+    assert packets[-1]['state'].available and not packets[-1]['state'].loaded
     worker.command({'name': 'shutdown'})
 
 
@@ -161,11 +160,11 @@ def test_mutated_project_target_cannot_retag_or_execute_active_engine(tmp_path, 
 
 @pytest.mark.parametrize('command', [
     {'name': 'run'}, {'name': 'run_instructions', 'count': 100}, {'name': 'step'},
-    {'name': 'reset'}, {'name': 'python', 'source': 'print(1)'}, {'name': 'interrupt_python'},
-    {'name': 'uart', 'data': b'A'}, {'name': 'button', 'id': 'button1', 'pressed': True},
+ {'name': 'python', 'source': 'print(1)'}, {'name': 'interrupt_python'},
+
     {'name': 'adc', 'channel': 0, 'value': 1},
 ])
-def test_worker_rejects_unsupported_execution_before_changing_transfer_state(command):
+def test_worker_guards_execution_and_accepts_manual_inputs(command):
     pytest.importorskip('PySide6')
     from rp2040_sim.gui.worker import Worker
     worker = Worker()
@@ -176,13 +175,17 @@ def test_worker_rejects_unsupported_execution_before_changing_transfer_state(com
     before = worker.sim.engine.snapshot()
     original = worker.sim
     worker.command(command)
-    assert len(errors) == 1 and 'Phase 2' in errors[-1]
+    adc = command['name'] == 'adc'
+    if adc:
+        assert not errors
+    else:
+        assert len(errors) == 1 and ('unavailable' in errors[-1] or 'firmware' in errors[-1])
     assert worker.sim is original and worker.sim.engine.snapshot() == before
     assert not worker.running and not packets[-1]['running']
     assert worker.remaining_instructions is None and worker.python_transfer is None
     assert worker.upload_source is None and not worker.repl_connect
     assert not worker.python_interrupt_pending and not worker.sim.pressed
-    assert not worker.sim.recording
+    assert worker.sim.recording == ([{'time_ns': 0, 'kind': 'adc', 'channel': 0, 'value': 1}] if adc else [])
     worker.command({'name': 'shutdown'})
 
 
@@ -200,7 +203,8 @@ def test_worker_updates_metadata_clock_without_loading_an_empty_firmware_image()
     assert not errors, errors
     assert worker.sim is not original and worker.sim.project.clock_hz == 150_000_000
     assert worker.sim.engine.snapshot().clock_hz == 150_000_000
-    assert not worker.sim.engine.snapshot().available and not worker.sim.image
+    assert worker.sim.engine.snapshot().available and not worker.sim.engine.snapshot().loaded
+    assert not worker.sim.image
     assert worker.loaded_source == 'Preserve the editor source identity'
     assert worker.loaded_name == 'unbuilt Pico 2 project' and worker.flash_baseline is None
     worker.command({'name': 'shutdown'})
@@ -225,7 +229,7 @@ def test_worker_preserves_same_target_metadata_and_applies_circuit_without_loadi
     assert worker.sim.project.target.board == 'pico2' and not worker.sim.image
     assert worker.sim.pin_for_component['led1'] == 25
     assert worker.loaded_source == 'Preserved source identity'
-    assert not worker.sim.engine.snapshot().available
+    assert worker.sim.engine.snapshot().available and not worker.sim.engine.snapshot().loaded
     worker.command({'name': 'shutdown'})
 
 

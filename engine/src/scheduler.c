@@ -7,6 +7,7 @@ void sim_scheduler_reset(sim_t *s) {
 }
 
 void sim_scheduler_service(sim_t *s) {
+    if (sim_is_rp2350(s)) { sim_rp2350_service(s); return; }
     while (s->input_count && s->inputs[0].time <= s->now) {
         input_t e = s->inputs[0];
         memmove(s->inputs, s->inputs + 1, --s->input_count * sizeof(input_t));
@@ -51,6 +52,7 @@ static bool runnable(core_t *c) {
 int sim_run_until(sim_t *s, uint64_t deadline, uint32_t budget) {
     if (!s) return SIM_FAULT;
     if (sim_require_execution(s, "Execution")) return SIM_FAULT;
+    if (sim_is_rp2350(s)) return sim_m33_run(s, deadline, budget);
     if (!s->loaded) return s->reason = SIM_NO_IMAGE;
     if (s->reason == SIM_FAULT) return SIM_FAULT;
     if (s->request_pending) return SIM_DEVICE_REQUEST;

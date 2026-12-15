@@ -43,6 +43,10 @@ class Workflow:
         if self._loading_document:
             return
         mode = self.startup_combo.itemData(index)
+        if mode not in self.project.target.startup_modes:
+            self.error('This target currently supports direct-load C only.')
+            self.update_actions()
+            return
         if self.project.sdk_project and mode == 'direct':
             self.error('Imported Pico SDK projects use SDK shortcut or ROM startup.')
             self.update_actions()
@@ -55,7 +59,7 @@ class Workflow:
         if mode == 'rom':
             from ..images import bootrom
             try:
-                bootrom(self.project.resolve(self.project.bootrom) if self.project.bootrom else None)
+                bootrom(self.project.resolve(self.project.bootrom) if self.project.bootrom else None,target=self.project.target)
             except (OSError, ValueError, RuntimeError) as error:
                 self.error(str(error))
                 self.update_actions()
@@ -63,7 +67,7 @@ class Workflow:
         self.project.build_startup = None if mode == self.project.startup else mode
         self.document_changed()
         description = ('Freestanding C requires vectors and reset_handler.' if mode == 'direct' else
-                       'Pico SDK C requires main(); ROM boot includes B2 ROM and boot2.' if mode == 'rom' else
+                       'Pico SDK C requires main(); ROM boot executes the pinned ROM for the selected chip.' if mode == 'rom' else
                        'Pico SDK C requires main(); SDK shortcut skips ROM and boot2.')
         self.logs.appendPlainText(description + ' Press F7 to build and load. Source text is preserved.')
 
@@ -138,6 +142,9 @@ class Workflow:
         self.startup_combo.setCurrentIndex(self.startup_combo.findData(self.project.build_mode))
         self.startup_combo.blockSignals(False)
         self.startup_combo.setEnabled(supported and idle and self.build_thread is None and self.project.builtin != 'micropython')
+        model = self.startup_combo.model()
+        for i in range(self.startup_combo.count()):
+            model.item(i).setEnabled(self.startup_combo.itemData(i) in self.project.target.startup_modes)
         self.serial_input.setEnabled(supported)
         self.serial_send_button.setEnabled(supported and not self.busy)
         for slider, _, _ in self.adc_sliders:
@@ -499,7 +506,7 @@ class Workflow:
         candidate.firmware = candidate.linker = candidate.bootrom = ''
         candidate.sdk_project = None
         candidate.startup, candidate.build_startup = 'direct', None
-        candidate.builtin = '' if not target.execution_supported else 'blink'
+        candidate.builtin = '' if target.native_id == 1 else 'blink'
         text = self.editor.toPlainText()
         # Retain authored source; replace untouched bundled starters with a
         # matching starter so their MMIO addresses never silently cross chips.
@@ -525,11 +532,12 @@ class Workflow:
         self.rom_project(project) if python else self.replace_document(project)
 
     def select_bootrom(self):
-        name, _ = QFileDialog.getOpenFileName(self, 'Select official B2 boot ROM', '', 'ROM binary (*.bin)')
+        revision='RP2350 A2' if self.project.target.native_id==1 else 'RP2040 B2'
+        name, _ = QFileDialog.getOpenFileName(self, f'Select official {revision} boot ROM', '', 'ROM binary (*.bin)')
         if name:
             from ..images import bootrom
             try:
-                bootrom(Path(name))
+                bootrom(Path(name),target=self.project.target)
                 self.project.bootrom = str(Path(name).resolve())
                 self.document_changed()
             except (OSError, ValueError) as error:
@@ -676,12 +684,14 @@ class Workflow:
         if not self.project.target.execution_supported:
             self.error('Firmware loading for Pico 2 is unavailable until Phase 2.')
             return
-        filters = 'Direct-load ARM ELF (*.elf *.axf);;Pico SDK ELF — skip boot2 (*.elf *.axf);;RP2040 ROM boot (*.uf2 *.bin *.elf)'
+        filters = 'Direct-load ARM ELF (*.elf *.axf)'
+        filters += ';;Pico SDK ELF — startup shortcut (*.elf *.axf)'
+        filters += f';;{self.project.target.chip.upper()} ROM boot (*.uf2 *.bin *.elf)'
         default = filters.split(';;')[{'direct': 0, 'sdk': 1, 'rom': 2}[self.project.build_mode]]
         name, selected = QFileDialog.getOpenFileName(self, 'Load firmware', '', filters, default)
         if not name or self.busy:
             return
-        startup = 'rom' if selected.startswith('RP2040') else 'sdk' if selected.startswith('Pico SDK') else 'direct'
+        startup = 'rom' if 'ROM boot' in selected else 'sdk' if selected.startswith('Pico SDK') else 'direct'
         if self.project.sdk_project and startup == 'direct':
             self.error('Detach the SDK project before loading direct-startup firmware.')
             return
@@ -720,7 +730,8 @@ class Workflow:
             root.mkdir(parents=True, exist_ok=True)
             linker = self.project.resolve(self.project.linker) if self.project.linker else root / 'direct.ld'
             if not self.project.linker:
-                linker.write_text(demo.linker())
+                from ..targets import starter_linker
+                linker.write_text(starter_linker(self.project.target))
             self.build_text = self.editor.toPlainText()
             self.build_target_identity = self.project.target.identity
             self.build_task = BuildTask(self.build_text, root / 'editor.c', root / 'editor.elf', linker, self.project.build_mode, self.tool_options(), target=self.project.target)

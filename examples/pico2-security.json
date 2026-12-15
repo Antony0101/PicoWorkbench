@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 SAU gateway and SecureFault",
+  "builtin": "",
+  "source_text": "/* Direct-load Arm security demo. Secure code grants a RAM function, stack and\n * GP25 to Non-secure code. An SG gateway updates a Secure word; an attempted\n * Non-secure overwrite faults without changing it. No cryptographic boot. */\ntypedef unsigned int u32;\n#define R(a) (*(volatile u32 *)(a))\nvoid reset_handler(void);void secure_fault(void);void ns_entry(void);void gateway(void);\n__attribute__((section(\".vectors\"),used)) const u32 vectors[68]={\n [0]=0x20082000,[1]=(u32)reset_handler,[7]=(u32)secure_fault};\nstatic void region(u32 n,u32 base,u32 limit) {\n R(0xe000edd8)=n;R(0xe000eddc)=base;R(0xe000ede0)=limit;\n}\n__attribute__((used,noinline)) void recover(u32 *frame) {\n R(0x20080010)=R(0xe000ede4);R(0x20080014)=R(0xe000ede8);\n unsigned first=*(const unsigned short *)frame[6];\n frame[6]+=(first&0xf800)>=0xe800 ? 4 : 2;\n}\n__attribute__((naked)) void secure_fault(void) {\n __asm volatile(\"mrs r0,msp_ns;b recover\");\n}\n__attribute__((naked,aligned(32))) void gateway(void) {\n __asm volatile(\"sg;ldr r1,=0x20081080;ldr r0,[r1];adds r0,#1;str r0,[r1];bxns lr\");\n}\n__attribute__((naked,section(\".ramtext\"))) void ns_entry(void) {\n __asm volatile(\n  \"push {r4,lr};ldr r4,=gateway;blx r4;ldr r1,=0x20080000;str r0,[r1];\"\n  \"ldr r1,=0x20081080;movs r0,#42;str r0,[r1];\"\n  \"ldr r1,=0xd0000018;mov r0,#0x2000000;str r0,[r1];pop {r4,pc}\");\n}\nvoid reset_handler(void) {\n R(0x40070030)=0x101;\n R(0x400280cc)=5;R(0x40038068)=0x56;R(0xd0000038)=1u<<25;\n R(0x4006000c)=1u<<25;\n R(0x20081080)=0x11223344;\n R(0xe000ed24)=1u<<19;\n region(0,0x20000000,0x20000fe1);\n region(1,0x20080000,0x20080fe1);\n region(2,(u32)gateway&~31u,((u32)gateway&~31u)|3);\n R(0xe000edd0)=1;\n __asm volatile(\"msr msp_ns,%0;mov r0,%1;blxns r0\"::\n  \"r\"(0x20081000),\"r\"((u32)ns_entry&~1u):\"r0\",\"r1\",\"r2\",\"r3\",\"r12\",\"lr\",\"cc\",\"memory\");\n const char *text=R(0x20081080)==0x11223345 && R(0x20080010)==0x48 ?\n  \"SAU gateway + SecureFault recovered\\n\" : \"Security demo failed\\n\";\n while(*text) R(0x40070000)=(u32)*text++;\n __asm volatile(\"bkpt #0\");for(;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 150000000,
+  "startup": "direct",
+  "firmware": "",
+  "source": "",
+  "linker": "../firmware/rp2350_phase7/security.ld",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "Non-secure GP25",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "User protection GP25",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

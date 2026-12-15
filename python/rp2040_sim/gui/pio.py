@@ -6,27 +6,33 @@ from PySide6.QtWidgets import (
 from .help import help_button, set_help
 
 
-def instruction_text(word, pinctrl=0, execctrl=0):
+def instruction_text(word, pinctrl=0, execctrl=0, version=0):
     major, arg, data = word >> 13, (word >> 5) & 7, word & 31
     names = ("PINS", "X", "Y", "NULL", "reserved", "STATUS", "ISR", "OSR")
     if major == 0:
         condition = ("", "!X ", "X-- ", "!Y ", "Y-- ", "X!=Y ", "PIN ", "!OSRE ")[arg]
         text = f"JMP {condition}{data}"
     elif major == 1:
-        source = ("GPIO", "PIN", "IRQ", "reserved")[arg & 3]
+        source = ("GPIO", "PIN", "IRQ", "JMPPIN" if version else "reserved")[arg & 3]
         index = data & 7 if (arg & 3) == 2 else data
         text = f"WAIT {arg >> 2} {source} {index}" + (" REL" if (arg & 3) == 2 and data & 16 else "")
+        if version and (arg & 3) == 2:
+            text = f"WAIT {arg >> 2} IRQ {index}" + ('', ' PREV', ' REL', ' NEXT')[data >> 3]
     elif major in (2, 3):
         destination = names[arg] if major == 2 else ("PINS", "X", "Y", "NULL", "PINDIRS", "PC", "ISR", "EXEC")[arg]
         text = f"{'IN' if major == 2 else 'OUT'} {destination}, {data or 32}"
     elif major == 4:
         text = ("PULL" if arg & 4 else "PUSH") + ((" IFEMPTY" if arg & 4 else " IFFULL") if arg & 2 else "")
         text += " BLOCK" if arg & 1 else " NOBLOCK"
+        if version and data & 16:
+            index = str(data & 3) if data & 8 else 'Y'
+            text = f'MOV OSR, RXFIFO[{index}]' if arg & 4 else f'MOV RXFIFO[{index}], ISR'
     elif major == 5:
         destination = ("PINS", "X", "Y", "reserved", "EXEC", "PC", "ISR", "OSR")[arg]
         text = f"MOV {destination}, {('', '~', '::', '?')[data >> 3]}{names[data & 7]}"
     elif major == 6:
         text = f"IRQ {('CLEAR' if arg & 2 else 'WAIT' if arg & 1 else 'SET')} {data & 7}" + (" REL" if data & 16 else "")
+        if version: text = f"IRQ {('CLEAR' if arg & 2 else 'WAIT' if arg & 1 else 'SET')} {data & 7}" + ('', ' PREV', ' REL', ' NEXT')[data >> 3]
     else:
         text = f"SET {( 'PINS', 'X', 'Y', 'reserved', 'PINDIRS', 'reserved', 'reserved', 'reserved')[arg]}, {data}"
     sides = pinctrl >> 29
@@ -66,7 +72,7 @@ class PioInspector(QWidget):
             'X and Y are scratch registers; ISR and OSR hold shifted input/output data. TX carries words from firmware/DMA to PIO; RX carries words back. '
             'The clock divider sets the modeled machine rate relative to the functional CPU clock. The program table shows stored instruction words and decoded instructions.\n\n'
             'This inspector is read-only. Viewing FIFO contents does not consume words, clear flags, or alter execution. Timing is approximate rather than cycle accurate. '
-            'A metadata-only target shows Unavailable instead of register values or decoded instructions.'))
+            'An unimplemented peripheral shows Unavailable instead of register values or decoded instructions. Pico 2 has three PIO v1 blocks; GPIOBASE selects its logical pin window. The A profile has physical GP0–29.'))
         layout.addLayout(controls)
         self.summary = QLabel("Waiting for PIO state…")
         self.summary.setWordWrap(True)
@@ -148,7 +154,7 @@ class PioInspector(QWidget):
                     self.machines.setItem(row, column, QTableWidgetItem(''))
         if not getattr(state, 'available', True):
             self.summary.setText(f'PIO{self.block.currentIndex()} · {count} state machines\n'
-                                 'Runtime state unavailable · project metadata only')
+                                 'Peripheral unavailable in this target model')
             for row in range(count):
                 for column in range(self.machines.columnCount()):
                     self.machines.item(row, column).setText(str(row) if column == 0 else 'Unavailable')
@@ -160,7 +166,8 @@ class PioInspector(QWidget):
             return
         sm = state.sm[self.machine.currentIndex()]
         self.summary.setText(f"IRQ flags 0x{state.irq:02x} · FDEBUG 0x{state.fdebug:08x}\n"
-                             f"OUT 0x{state.out:08x} · OE 0x{state.oe:08x}")
+                             f"OUT 0x{state.out:08x} · OE 0x{state.oe:08x}" +
+                             (f" · GPIOBASE {getattr(state, 'gpio_base', 0)}" if getattr(state, 'pio_version', 0) else ''))
         stalls = ("", "WAIT", "TX stall", "RX stall", "IRQ wait")
         for row, machine in enumerate(state.sm):
             status = stalls[machine.stalled] or ("Run" if machine.enabled else "Disabled")
@@ -175,6 +182,6 @@ class PioInspector(QWidget):
             f"EXECCTRL={sm.execctrl:08x}\nSHIFTCTRL={sm.shiftctrl:08x}  PINCTRL={sm.pinctrl:08x}\n"
             f"TX: {fifo(sm.tx)}\nRX: {fifo(sm.rx)}")
         for row, instruction in enumerate(state.instructions):
-            for col, text in enumerate((str(row), f"{instruction:04x}", instruction_text(instruction, sm.pinctrl, sm.execctrl))):
+            for col, text in enumerate((str(row), f"{instruction:04x}", instruction_text(instruction, sm.pinctrl, sm.execctrl, getattr(state, 'pio_version', 0)))):
                 self.program.item(row, col).setText(text)
         self.program.setCurrentCell(sm.pc, 0)

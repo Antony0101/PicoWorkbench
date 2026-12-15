@@ -110,6 +110,8 @@ class Snapshot:
     pwm: tuple[tuple[int, ...], ...]
     available: bool = True
 
+    pwm_available: bool = True
+
     def pin(self, pin: int) -> Drive:
         if self.gpio_conflict & (1 << pin):
             return Drive.CONFLICT
@@ -152,6 +154,8 @@ class PioSnapshot:
     instructions: tuple[int, ...]
     sm: tuple[PioStateMachine, ...]
     available: bool = True
+    gpio_base: int = 0
+    pio_version: int = 0
 
 
 @dataclass(frozen=True)
@@ -162,10 +166,11 @@ class DmaChannel:
     reload: int
     ctrl: int
     waiting: bool
+    rp2350: bool = False
 
     @property
     def busy(self) -> bool:
-        return bool(self.ctrl & (1 << 24))
+        return bool(self.ctrl & (1 << (26 if self.rp2350 else 24)))
 
 
 @dataclass(frozen=True)
@@ -176,6 +181,91 @@ class DmaSnapshot:
     ints: tuple[int, ...]
     timers: tuple[int, ...]
     channels: tuple[DmaChannel, ...]
+    available: bool = True
+    rp2350: bool = False
+
+
+@dataclass(frozen=True)
+class MpuRegion:
+    rbar: int
+    rlar: int
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.rlar & 1)
+
+    @property
+    def base(self) -> int:
+        return self.rbar & ~31
+
+    @property
+    def limit(self) -> int:
+        return self.rlar | 31
+
+    @property
+    def read_only(self) -> bool:
+        return bool(self.rbar & 4)
+
+    @property
+    def execute_never(self) -> bool:
+        return bool(self.rbar & 1)
+
+
+@dataclass(frozen=True)
+class MpuSnapshot:
+    ctrl: int
+    rnr: int
+    mair: tuple[int, ...]
+    regions: tuple[MpuRegion, ...]
+    cfsr: int
+    mmfar: int
+    hfsr: int
+    shcsr: int
+    available: bool = True
+
+    @property
+    def enabled(self) -> bool:
+        return bool(self.ctrl & 1)
+
+
+@dataclass(frozen=True)
+class FaultSnapshot:
+    cfsr: int
+    hfsr: int
+    mmfar: int
+    bfar: int
+    shcsr: int
+    available: bool = True
+
+
+@dataclass(frozen=True)
+class SecurityBank:
+    msp: int
+    psp: int
+    msplim: int
+    psplim: int
+    control: int
+    primask: int
+    basepri: int
+    faultmask: int
+    vtor: int
+    cpacr: int
+    mpu: MpuSnapshot
+    faults: FaultSnapshot
+
+
+@dataclass(frozen=True)
+class SecuritySnapshot:
+    secure: bool
+    sau_ctrl: int
+    sau_rnr: int
+    sau_regions: tuple[tuple[int, int], ...]
+    nsacr: int
+    sfsr: int
+    sfar: int
+    aircr: int
+    itns: int
+    banks: tuple[SecurityBank, ...]
     available: bool = True
 
 
@@ -209,6 +299,9 @@ class CoreSnapshot:
     psplim: int = 0
     fp_registers: tuple[int, ...] = ()
     fpscr: int = 0
+    mpu: MpuSnapshot | None = None
+    faults: FaultSnapshot | None = None
+    security: SecuritySnapshot | None = None
 
 
 @dataclass(frozen=True)
@@ -221,6 +314,7 @@ class CoresSnapshot:
     next_core: int
     active_core: int
     available: bool = True
+    doorbells: tuple[int, ...] = (0, 0)
 
 
 class Engine:
@@ -229,6 +323,7 @@ class Engine:
             raise SimulationError("Native ABI version mismatch; rebuild the package")
         self.target = resolve_target(target, board=board, arm_profile=arm_profile)
         self.capabilities = Capabilities.for_target(self.target)
+        self.backend_identity = ffi.string(lib.sim_backend_identity()).decode('ascii')
         if (not isinstance(clock_hz, int) or isinstance(clock_hz, bool) or
                 not 1000 <= clock_hz <= self.capabilities.clock_max_hz):
             raise ValueError(f"clock_hz must be between 1,000 and {self.capabilities.clock_max_hz:,}")
@@ -305,7 +400,7 @@ class Engine:
             if startup == 'rom':
                 import hashlib
                 from .images import bootrom as get_rom
-                rom = get_rom(bootrom)
+                rom = get_rom(bootrom,target=self.target)
                 if metadata and metadata.get('rom_sha256') and metadata['rom_sha256'] != hashlib.sha256(rom).hexdigest():
                     raise ValueError('Firmware ROM identity does not match the selected ROM')
         except ValueError as error:
@@ -313,7 +408,10 @@ class Engine:
         if startup == "rom":
             from .images import elf_flash
             if data.startswith(b'\x7fELF'):
-                data = elf_flash(data, target=self.target)
+                try:
+                    data = elf_flash(data, target=self.target)
+                except ValueError as error:
+                    raise SimulationError(str(error)) from error
             loader = lib.sim_load_uf2 if data.startswith(b'UF2\n') or (path and path.suffix.lower() == '.uf2') else lib.sim_load_flash
             self._check(loader(self.handle, data, len(data), rom, len(rom)))
         else:
@@ -335,17 +433,19 @@ class Engine:
         self._check(lib.sim_snapshot_v2(self.handle, out, ffi.sizeof('sim_snapshot_v2_t')))
         self._snapshot_version(out)
         pwm = []
+        pwm_available = True
         for index in range(self.capabilities.pwm_slice_count):
             item = ffi.new('sim_pwm_snapshot_v2_t *')
             self._check(lib.sim_pwm_snapshot_v2(self.handle, index, item, ffi.sizeof('sim_pwm_snapshot_v2_t')))
             self._snapshot_version(item)
             pwm.append((int(item.csr), int(item.div), int(item.cc), int(item.top)))
+            pwm_available = pwm_available and bool(item.available)
         return Snapshot(
             int(out.time_ns), int(out.instructions), int(out.dropped_events),
             tuple(out.registers), int(out.xpsr), int(out.gpio_out), int(out.gpio_oe),
             int(out.gpio_in), int(out.gpio_floating), int(out.gpio_conflict),
             int(out.clock_hz), Stop(out.stop_reason), bool(out.loaded),
-            tuple(pwm), bool(out.available),
+            tuple(pwm), bool(out.available), pwm_available,
         )
 
     def run(self, deadline_ns: int | None = None, budget: int = 10_000) -> Stop:
@@ -381,10 +481,12 @@ class Engine:
             tuple(sm.tx)[:sm.tx_count], tuple(sm.rx)[:sm.rx_count],
         ) for sm in out.sm)
         return PioSnapshot(int(out.irq), int(out.fdebug), int(out.out), int(out.oe),
-                           tuple(out.instructions), machines, bool(wrapper.available))
+                           tuple(out.instructions), machines, bool(wrapper.available),
+                           int.from_bytes(self.peek(0x50200168+block*0x100000), 'little') if self.target.native_id == 1 else 0,
+                           1 if self.target.native_id == 1 else 0)
 
     def dma(self) -> DmaSnapshot:
-        if not self.capabilities.execution_supported:
+        if self.target.native_id == 1:
             channels = []
             irqs = []
             for index in range(self.capabilities.dma_channel_count):
@@ -392,20 +494,58 @@ class Engine:
                 self._check(lib.sim_dma_channel_snapshot_v2(self.handle, index, out, ffi.sizeof('sim_dma_channel_snapshot_v2_t')))
                 self._snapshot_version(out)
                 c = out.state
-                channels.append(DmaChannel(c.read_addr, c.write_addr, c.remaining, c.reload, c.ctrl, bool(c.waiting)))
+                channels.append(DmaChannel(c.read_addr, c.write_addr, c.remaining, c.reload, c.ctrl, bool(c.waiting), True))
             for index in range(self.capabilities.dma_irq_count):
                 out = ffi.new('sim_dma_irq_snapshot_v2_t *')
                 self._check(lib.sim_dma_irq_snapshot_v2(self.handle, index, out, ffi.sizeof('sim_dma_irq_snapshot_v2_t')))
                 self._snapshot_version(out)
                 irqs.append((out.inte, out.intf, out.ints))
-            return DmaSnapshot(0, tuple(i[0] for i in irqs), tuple(i[1] for i in irqs),
-                               tuple(i[2] for i in irqs), (0,) * 4, tuple(channels), False)
+            timers = tuple(int.from_bytes(self.peek(0x50000440+4*i), 'little') for i in range(4))
+            return DmaSnapshot(int(out.intr), tuple(i[0] for i in irqs), tuple(i[1] for i in irqs),
+                               tuple(i[2] for i in irqs), timers, tuple(channels), bool(out.available), True)
         out = ffi.new("sim_dma_snapshot_t *")
         self._check(lib.sim_dma_snapshot(self.handle, out))
         channels = tuple(DmaChannel(int(c.read_addr), int(c.write_addr), int(c.remaining),
                                     int(c.reload), int(c.ctrl), bool(c.waiting)) for c in out.channels)
         return DmaSnapshot(int(out.intr), tuple(out.inte), tuple(out.intf), tuple(out.ints),
                            tuple(out.timers), channels)
+
+    def security(self, core: int = 0) -> SecuritySnapshot:
+        if not 0<=core<self.capabilities.core_count:
+            raise ValueError('Security core is outside target capabilities')
+        out=ffi.new('sim_security_snapshot_v2_t *')
+        self._check(lib.sim_security_snapshot_v2(self.handle,core,out,ffi.sizeof('sim_security_snapshot_v2_t')))
+        self._snapshot_version(out)
+        banks=[]
+        for b in out.bank:
+            mpu=MpuSnapshot(int(b.mpu_ctrl),int(b.mpu_rnr),tuple(b.mair),
+                tuple(MpuRegion(int(b.rbar[i]),int(b.rlar[i])) for i in range(8)),
+                int(b.cfsr),int(b.mmfar),int(b.hfsr),int(b.shcsr),bool(out.available))
+            faults=FaultSnapshot(int(b.cfsr),int(b.hfsr),int(b.mmfar),int(b.bfar),int(b.shcsr),bool(out.available))
+            banks.append(SecurityBank(*(int(getattr(b,key)) for key in
+                ('msp','psp','msplim','psplim','control','primask','basepri','faultmask','vtor','cpacr')),mpu,faults))
+        return SecuritySnapshot(bool(out.secure),int(out.sau_ctrl),int(out.sau_rnr),
+            tuple((int(out.sau_rbar[i]),int(out.sau_rlar[i])) for i in range(8)),int(out.nsacr),
+            int(out.sfsr),int(out.sfar),int(out.aircr),int(out.itns[0])|(int(out.itns[1])<<32),tuple(banks),bool(out.available))
+
+    def faults(self, core: int = 0) -> FaultSnapshot:
+        if not 0 <= core < self.capabilities.core_count:
+            raise ValueError('Fault core is outside target capabilities')
+        out = ffi.new('sim_fault_snapshot_v2_t *')
+        self._check(lib.sim_fault_snapshot_v2(self.handle, core, out, ffi.sizeof('sim_fault_snapshot_v2_t')))
+        self._snapshot_version(out)
+        return FaultSnapshot(int(out.cfsr), int(out.hfsr), int(out.mmfar), int(out.bfar),
+                             int(out.shcsr), bool(out.available))
+
+    def mpu(self, core: int = 0) -> MpuSnapshot:
+        if not 0 <= core < self.capabilities.core_count:
+            raise ValueError('Invalid MPU core index')
+        out = ffi.new('sim_mpu_snapshot_v2_t *')
+        self._check(lib.sim_mpu_snapshot_v2(self.handle, core, out, ffi.sizeof('sim_mpu_snapshot_v2_t')))
+        self._snapshot_version(out)
+        regions = tuple(MpuRegion(int(out.rbar[i]), int(out.rlar[i])) for i in range(out.region_count))
+        return MpuSnapshot(int(out.ctrl), int(out.rnr), tuple(out.mair), regions,
+                           int(out.cfsr), int(out.mmfar), int(out.hfsr), int(out.shcsr), bool(out.available))
 
     def cores(self) -> CoresSnapshot:
         def irq_banks(core):
@@ -417,17 +557,29 @@ class Engine:
                 banks.append((int(out.enabled), int(out.pending), int(out.active), int(out.levels)))
             return tuple(banks)
 
-        if not self.capabilities.execution_supported:
+        if self.target.native_id == 1:
             cores = []
             for core in range(self.capabilities.core_count):
                 state = ffi.new('sim_core_snapshot_v2_t *')
                 self._check(lib.sim_core_snapshot_v2(self.handle, core, state, ffi.sizeof('sim_core_snapshot_v2_t')))
                 self._snapshot_version(state)
-                cores.append(CoreSnapshot(0, False, 0, (0,) * 16, 0, 0, 0, 0, 0,
-                                          0, 0, 0, 0, 0, 0, 0, 0, False, 0, (), irq_banks(core), False,
+                c = state.state
+                banks = irq_banks(core)
+                cores.append(CoreSnapshot(int(c.instructions), bool(c.launched), int(c.sleeping), tuple(c.registers),
+                                          int(c.xpsr),int(c.msp),int(c.psp),int(c.control),int(c.primask),
+                                          sum(b[0] << (32*i) for i,b in enumerate(banks)),
+                                          sum(b[1] << (32*i) for i,b in enumerate(banks)),
+                                          sum(b[3] << (32*i) for i,b in enumerate(banks)),
+                                          int(c.vtor),int(c.scr),int(c.systick_ctrl),int(c.systick_load),int(c.systick_value),
+                                          bool(c.event_flag),int(c.fifo_status),tuple(c.rx)[:c.rx_count],banks,bool(state.available),
                                           int(state.basepri), int(state.faultmask), int(state.msplim),
-                                          int(state.psplim), tuple(state.fp_registers), int(state.fpscr)))
-            return CoresSnapshot(tuple(cores), 0, (0,) * 32, 0, True, 0, 0, False)
+                                          int(state.psplim), tuple(state.fp_registers), int(state.fpscr), self.mpu(core), self.faults(core),self.security(core)))
+            meta = ffi.new('sim_multicore_snapshot_v2_t *')
+            self._check(lib.sim_multicore_snapshot_v2(self.handle, meta, ffi.sizeof('sim_multicore_snapshot_v2_t')))
+            self._snapshot_version(meta)
+            return CoresSnapshot(tuple(cores), int(meta.spinlocks), tuple(meta.spinlock_owner),
+                                 int(meta.boot_stage), bool(meta.proc1_off), int(meta.next_core),
+                                 int(meta.active_core), bool(meta.available), tuple(meta.doorbells))
         out = ffi.new("sim_cores_snapshot_t *")
         self._check(lib.sim_cores_snapshot(self.handle, out))
         cores = tuple(CoreSnapshot(

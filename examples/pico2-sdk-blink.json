@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 SDK blink",
+  "builtin": "",
+  "source_text": "/* Pico SDK 2.2.0 flash ELF: SDK crt0, runtime init, GPIO and timer-backed sleep.\n * No simulator headers, custom reset handler, or replacement runtime_init.\n */\n#include \"pico/stdlib.h\"\nvolatile uint32_t initialized_data = 0x12345678;\nvolatile uint32_t zeroed_bss;\nvolatile uint32_t transitions;\nint main(void) {\n    if (initialized_data != 0x12345678 || zeroed_bss != 0) __breakpoint();\n    gpio_init(PICO_DEFAULT_LED_PIN);\n    gpio_set_dir(PICO_DEFAULT_LED_PIN, GPIO_OUT);\n    for (;;) {\n        gpio_put(PICO_DEFAULT_LED_PIN, 1);\n        transitions++;\n        sleep_ms(250);\n        gpio_put(PICO_DEFAULT_LED_PIN, 0);\n        transitions++;\n        sleep_ms(250);\n    }\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "led1",
+      "kind": "led",
+      "x": 620,
+      "y": 140,
+      "label": "SDK sleep_ms(250)",
+      "address": 72
+    },
+    {
+      "id": "probe1",
+      "kind": "probe",
+      "x": 620,
+      "y": 330,
+      "label": "GPIO25 SDK waveform",
+      "address": 72
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP25",
+      "led1:signal"
+    ],
+    [
+      "pico:GP25",
+      "probe1:signal"
+    ]
+  ]
+}

@@ -19,6 +19,28 @@ from rp2040_sim.gui.pio import PioInspector
 from rp2040_sim.project import Component, Project
 from rp2040_sim.project_files import save_folder
 from rp2040_sim.targets import get_target
+from test_rp2350_adc import dashboard_image
+
+
+def test_security_inspector_shows_nonsecure_domain_and_both_stack_banks(application,tmp_path):
+    from rp2040_sim.engine import Engine,Stop
+    from test_rp2350_security import image
+    from test_rp2350_mpu import finish
+    with Engine(board='pico2') as engine:
+        engine.load(image(tmp_path,'bkpt #0'))
+        assert finish(engine)==Stop.BREAKPOINT
+        state=engine.cores();assert not state.core[0].security.secure
+        view=CoresInspector()
+        try:
+            view.display(state)
+            text=view.details.toPlainText()
+            assert 'Mode: Thread · privileged · Non-secure' in text
+            assert 'Non-secure: MSP=20081000' in text and 'Secure: MSP=20081' in text
+            assert 'SAU CTRL=1' in text and 'SFSR=00000000' in text
+            view.selected.setCurrentIndex(1)
+            assert 'Mode: Thread · privileged · Secure' in view.details.toPlainText()
+        finally:view.close()
+from test_rp2350_sdk import sdk
 
 
 @pytest.fixture
@@ -166,18 +188,21 @@ def test_pico2_starter_entry_loads_metadata_views_and_saves_target_folder(window
         return QDialog.DialogCode.Accepted
     monkeypatch.setattr(QDialog, 'exec', pick_pico2)
     view.choose_example()
-    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and not view.state.available)
+    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and view.state.available and not view.state.loaded)
     assert 'Pico 2' in view.circuit_summary.text()
     view.component_choice.setCurrentText('pico')
     assert 'RP2350A' in view.component_summary.text()
     assert '520 KiB' in view.component_summary.text()
-    assert 'metadata only' in view.component_summary.text()
+    assert 'RP2350A' in view.component_summary.text()
     view.endpoint_choice.setCurrentText('pico:GP25')
-    assert 'GP25: Unavailable' in view.net_details.toPlainText()
+    assert 'GP25' in view.net_details.toPlainText()
     assert view.pio_inspector.block.count() == 3
+    assert view.pwm_table.rowCount() == 12
+    assert view.pwm_table.item(11, 1).text() == '0.0'
     assert view.dma_inspector.channels.rowCount() == 16
     view.cores_inspector.selected.setCurrentIndex(1)
-    assert 'IRQ bank 1: Unavailable' in view.cores_inspector.details.toPlainText()
+    assert 'Doorbells:' in view.cores_inspector.details.toPlainText()
+    assert view.cores_inspector.cores.item(1,1).text() == 'Boot wait'
     assert '0x20082000u' in view.editor.toPlainText()
     folder = tmp_path / 'saved-pico2'
     folder.mkdir()
@@ -186,6 +211,44 @@ def test_pico2_starter_entry_loads_metadata_views_and_saves_target_folder(window
     assert restored.board == 'pico2' and restored.arm_profile == 'rp2350-arm-s'
     assert restored.resolve(restored.source).read_text() == view.editor.toPlainText()
     assert restored.firmware == '' and not (folder / 'firmware.elf').exists()
+
+
+def test_pico2_pwm_frequency_display_understands_phase_correct_and_div256(window, tmp_path, monkeypatch):
+    from dataclasses import replace
+    app, view = window
+    monkeypatch.setattr(view, 'confirm_unsaved', lambda: True)
+    project = Project.for_board('pico2')
+    project.path = tmp_path/'circuit.json'
+    view.replace_document(project)
+    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and view.state.available)
+    pwm = ((0, 16, 0, 65535),)*11 + ((3, 0, (2<<16)|1, 3),)
+    packet = dict(view._runtime_packet, pwm=pwm, state=replace(view.state, pwm=pwm))
+    view.update_state(packet)
+    assert view.pwm_table.rowCount() == 12
+    assert view.pwm_table.item(11, 1).text() == f'{view.state.clock_hz/256/8:.1f}'
+    assert view.pwm_table.item(11, 2).text() == '25.0'
+    assert view.pwm_table.item(11, 3).text() == '50.0'
+
+
+def test_pico2_dashboard_runner_sliders_oled_plot_and_bus(window, dashboard_image, monkeypatch):
+    from rp2040_sim.build import ROOT
+    app, view = window
+    monkeypatch.setattr(view, 'confirm_unsaved', lambda: True)
+    project = Project.load(ROOT/'examples/pico2-sdk-dashboard.json')
+    project.firmware = str(dashboard_image)
+    view.replace_document(project)
+    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and view.state.loaded)
+    assert len(view.adc_sliders) == 5 and all(slider.isEnabled() for slider, _, _ in view.adc_sliders)
+    view.adc_sliders[0][0].setValue(2048)
+    view.adc_sliders[4][0].setValue(876)
+    assert 'temperature raw sample: 876' in view.adc_sliders[4][1].text()
+    view.select_workspace('Runner'); view.send('run')
+    _wait(app, lambda: bool(view.plotter.latest.get('temperature')) and bool(view._display_frames), timeout=30)
+    view.send('pause'); _wait(app, lambda: not view.running and not view.busy)
+    assert view.plotter.latest['temperature'][0].value == 50
+    assert 'temperature:50,voltage:1.650' in view.serial.toPlainText()
+    assert any(r.bus == 'SPI' for r in view.bus_inspector.records)
+    assert any(r.status == 'NACK' for r in view.bus_inspector.records)
 
 
 def _record_replacements(monkeypatch):
@@ -199,6 +262,73 @@ def _record_replacements(monkeypatch):
         replacements.append((id(previous), id(worker.sim), project.board))
     monkeypatch.setattr(Worker, 'replace_simulation', replace)
     return replacements
+
+
+def test_pico2_build_run_pause_step_reset_in_runner(window, tmp_path, monkeypatch):
+    import shutil
+    if not shutil.which('arm-none-eabi-gcc'):
+        pytest.skip('Arm cross compiler required for GUI build acceptance')
+    app, view = window
+    monkeypatch.setattr(view, 'confirm_unsaved', lambda: True)
+    project = Project.for_board('pico2')
+    project.path = tmp_path / 'circuit.json'
+    view.replace_document(project)
+    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and not view.state.loaded)
+    assert view.build_action.isEnabled() and not view.run_action.isEnabled()
+    assert view.startup_combo.isEnabled()
+    assert view.startup_combo.model().item(view.startup_combo.findData('rom')).isEnabled()
+    view.build_source()
+    _wait(app, lambda: view.build_thread is None and not view.busy and view.state.loaded, timeout=20)
+    assert view.symbols and view.loaded_source == view.editor.toPlainText()
+    view.select_workspace('Runner')
+    assert not view.scene.editable
+    view.send('run')
+    _wait(app, lambda: view.state.time_ns >= 300_000_000)
+    view.send('pause')
+    _wait(app, lambda: not view.running and not view.busy)
+    assert 'Pico 2 timer tick' in view.serial.toPlainText()
+    assert view.cores_inspector.cores.item(1, 1).text() == 'Boot wait'
+    assert 'FIFO status=' in view.cores_inspector.details.toPlainText()
+    before = view.state.instructions
+    view.send('step')
+    _wait(app, lambda: view.state.instructions == before + 1)
+    view.send('reset')
+    _wait(app, lambda: not view.busy and view.state.instructions == 0)
+    assert view.state.time_ns == 0 and view.state.loaded
+
+
+def test_pico2_sdk_build_run_and_save_in_gui(window, tmp_path, monkeypatch):
+    import shutil
+    from rp2040_sim.build import ROOT
+    from rp2040_sim.sdk_profile import RP2350_SDK_PROFILE
+    from rp2040_sim.sdk_projects import BuildManifest
+    sdk = ROOT/'build/rp2350-phase2-resources/pico-sdk-2.2.0'
+    if not sdk.is_dir() or not shutil.which('arm-none-eabi-gcc'):
+        pytest.skip('Pinned SDK and ARM toolchain needed for GUI SDK build acceptance')
+    monkeypatch.setenv('PICO_SDK_PATH', str(sdk))
+    app, view = window
+    monkeypatch.setattr(view, 'confirm_unsaved', lambda: True)
+    project = Project.pico2_sdk(uart=True)
+    project.path = tmp_path/'circuit.json'
+    view.replace_document(project)
+    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and not view.state.loaded)
+    assert view.startup_combo.currentData() == 'sdk' and view.build_action.isEnabled()
+    view.build_source()
+    _wait(app, lambda: view.build_thread is None and not view.busy and view.state.loaded, timeout=60)
+    manifest = BuildManifest.load(view.project.firmware, target='pico2', startup='sdk')
+    assert manifest and manifest.sdk_profile == RP2350_SDK_PROFILE
+    assert view.loaded_source == view.editor.toPlainText() and view.symbols
+    view.select_workspace('Runner')
+    view.send('run')
+    _wait(app, lambda: 'Pico SDK UART ready' in view.serial.toPlainText())
+    view.send('pause')
+    _wait(app, lambda: not view.running and not view.busy)
+    folder = tmp_path/'saved'
+    folder.mkdir()
+    save_folder(view.project, folder, view.editor.toPlainText())
+    view.replace_document(Project.load(folder))
+    _wait(app, lambda: not view.busy and view.state.loaded and view.state.instructions == 0)
+    assert view.project.startup == 'sdk' and view.project.board == 'pico2'
 
 
 def test_board_properties_replace_session_preserve_work_and_require_save(window, tmp_path, monkeypatch):
@@ -236,7 +366,7 @@ def test_board_properties_replace_session_preserve_work_and_require_save(window,
     monkeypatch.setattr(chooser, 'choose_target', lambda *_: get_target('pico2'))
     replacements = _record_replacements(monkeypatch)
     view.change_board()
-    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and not view.state.available)
+    _wait(app, lambda: view.project.board == 'pico2' and not view.busy and view.state.available and not view.state.loaded)
     assert checks == ['unsaved', 'flash']
     assert replacements[0][0] != replacements[0][1] and replacements[0][2] == 'pico2'
     assert view.project.components == components and view.project.wires == wires
@@ -245,7 +375,7 @@ def test_board_properties_replace_session_preserve_work_and_require_save(window,
     assert view.project.sdk_project is None and view.project.build_startup is None
     assert view.project.startup == 'direct' and view.project.builtin == ''
     assert view.document_dirty
-    assert not view.run_action.isEnabled() and not view.build_action.isEnabled()
+    assert not view.run_action.isEnabled() and view.build_action.isEnabled()
     assert view.save_project()
     assert not view.document_dirty
     restored = Project.load(folder)
@@ -310,3 +440,73 @@ def test_invalid_board_properties_preserve_the_running_session(window, monkeypat
     # The original engine remains usable after rejecting the invalid metadata.
     view.send('step')
     _wait(app, lambda: view.state.instructions == old_state.instructions + 1)
+
+
+def test_live_pico2_pio2_dma15_and_two_core_inspectors(application,tmp_path):
+    from rp2040_sim.engine import Engine, Stop
+    from test_rp2350_multicore import direct, finish
+    image=direct(tmp_path,r'''
+void core1(void){R(0xd0000188)=128;for(;;)__asm volatile("wfe");}
+void reset_handler(void){launch();R(0x50400168)=16;
+ R(0x500003c0)=0x20080000;R(0x500003c4)=0x20080100;R(0x500003c8)=8;
+ R(0x500003d0)=1|(2u<<2)|(15u<<13)|(23u<<17);
+ R(0x50000450)=32768;R(0xd000017c);
+ for(unsigned i=0;i<20;i++)__asm volatile("nop");__asm volatile("bkpt #0");for(;;){}}
+''')
+    views=[PioInspector(),DmaInspector(),CoresInspector()]
+    try:
+        with Engine(board='pico2') as engine:
+            engine.load(image);assert finish(engine)==Stop.BREAKPOINT
+            pio,dma,cores=views
+            pio.display(tuple(engine.pio(i) for i in range(3)),engine.snapshot().clock_hz)
+            pio.block.setCurrentIndex(2);pio.machine.setCurrentIndex(3)
+            assert 'GPIOBASE 16' in pio.summary.text()
+            dma.display(engine.dma());dma.channels.setCurrentCell(15,0)
+            assert dma.channels.item(15,1).text()=='Waiting'
+            assert dma.channels.item(15,4).text()=='PIO2 RX3'
+            assert 'Channel 15 · word' in dma.details.toPlainText()
+            cores.display(engine.cores());cores.selected.setCurrentIndex(1)
+            assert cores.cores.item(1,1).text()=='WFE'
+            details=cores.details.toPlainText()
+            assert 'FIFO status=' in details and '31: core 0' in details
+            assert 'core 1=80' in details and 'MSPLIM=' in details
+    finally:
+        for view in views:view.close()
+
+
+def test_pico2_secure_mpu_inspector_tracks_selected_core(application,tmp_path):
+    from rp2040_sim.engine import Engine,Stop
+    from test_rp2350_mpu import image,finish
+    elf=image(tmp_path,'R(0xe000edc0)=0xff;region(7,0x20080005,0x20080001);R(0xe000ed94)=5;')
+    view=CoresInspector()
+    try:
+        with Engine(board='pico2') as engine:
+            engine.load(elf);assert finish(engine)==Stop.BREAKPOINT
+            view.display(engine.cores())
+            text=view.details.toPlainText()
+            assert 'MPU: enabled · 8 regions' in text
+            assert 'Region 7: 20080000–2008001f enabled RO XN' in text
+            assert 'CFSR=00000000 MMFAR=00000000' in text
+            view.selected.setCurrentIndex(1)
+            assert 'MPU: disabled · 8 regions' in view.details.toPlainText()
+            assert 'MAIR0=00000000' in view.details.toPlainText()
+    finally:view.close()
+
+
+def test_pico2_inspector_shows_user_mode_and_per_core_bus_fault(application,tmp_path):
+    from rp2040_sim.engine import Engine,Stop
+    from test_rp2350_unprivileged import image,finish
+    body='''R(0xe000ed24)=1u<<17;
+ __asm volatile("msr control,%0;isb"::"r"(1):"memory");
+ R(0x20081030)=R(0xe000ed00);
+ __asm volatile("msr control,%0;isb"::"r"(1):"memory");'''
+    view=CoresInspector()
+    try:
+        with Engine(board='pico2') as engine:
+            engine.load(image(tmp_path,body));assert finish(engine)==Stop.BREAKPOINT
+            view.display(engine.cores());text=view.details.toPlainText()
+            assert 'Mode: Thread · unprivileged · Secure' in text
+            assert 'CFSR=00008200' in text and 'BFAR=e000ed00' in text
+            view.selected.setCurrentIndex(1);text=view.details.toPlainText()
+            assert 'Mode: Thread · privileged · Secure' in text and 'BFAR=00000000' in text
+    finally:view.close()

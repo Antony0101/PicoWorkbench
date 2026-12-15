@@ -1,0 +1,154 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-f5468f9a8e2efef72c325ee1fa57738399e34bbed75595bf84fbde1d7ad259f9",
+  "date": "2026-12-15",
+  "environment": {
+    "arm_compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "system": "Linux"
+  },
+  "implemented": [
+    "Secure unprivileged Thread mode on both Arm cores; native guest MRS/MSR/CPS privilege restrictions",
+    "Raw stopped-state host stack/control/mask access; rebuilt Handler/Thread translation flags",
+    "Privileged SVC and IRQ handlers; live nPRIV changes persist through nested exception return; MSP/PSP frame recovery",
+    "MPU AP user read/write permissions, no user PRIVDEFENA background, forced user LDRT/STRT and destination unstack permissions",
+    "CPACR privileged-only versus full access for CP0/4/7 and FPU",
+    "Pre-callback unprivileged PPB denial, precise BusFault CFSR/BFAR/SHCSR, masks and HardFault escalation",
+    "Additive size-checked fault snapshot API/Python DTOs, Runner privilege/user-region/fault inspection",
+    "Portable direct/SDK user-mode/SVC/MPU examples and deterministic independent output/state oracles"
+  ],
+  "limits": [
+    "Only the Secure security domain is accepted; user mode does not imply Non-secure support",
+    "Derived MPU stacking/unstacking recovery, arbitrary frame/task replacement and lazy FP remain unsupported",
+    "PPB USERSETMPEND/ITM exceptions, arbitrary debug PPB and full unmapped-bus fault coverage are not added",
+    "SDK ROM shortcuts require privileged callers; no authentic ROM boot or authenticated-boot guarantee",
+    "Functional timing; no electrical/cycle-accuracy, physical Pico 2 or leak-sanitizer result"
+  ],
+  "milestone": "rp2350-phase7-secure-unprivileged-second-step",
+  "model_version": 12,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_build": {
+      "path": "build/rp2350-phase7-unprivileged/sanitize-build-final.log",
+      "result": "[100%] Built target engine_test",
+      "sha256": "dde9ad3f8774d82abd222821586648e43512343c5bdf549ff16126056a929099"
+    },
+    "checks": {
+      "path": "build/rp2350-phase7-unprivileged/native-checks.log",
+      "result": "Pico 2 Secure user mode, SVC and MPU native oracle passed",
+      "sha256": "efa76fa79d07fdcc97aa3e5d9d085322a45c45c3e92577cc11269d6b97acda7c"
+    },
+    "normal_build": {
+      "path": "build/rp2350-phase7-unprivileged/native-build-final.log",
+      "result": "[100%] Built target engine_test",
+      "sha256": "a317fa85780a3536a1b7acdb0f73bbf96219d7abdd443db253a63b424b7ba870"
+    },
+    "oracles": "Normal and ASan/UBSan C contracts; direct and SDK user/SVC/MPU recovery/reset under both builds with two instruction budgets"
+  },
+  "package": {
+    "artifacts": {
+      "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl": "15f456c7c08d684eb2a974ff7ed7d8d20116b3d63a69984c4e1719a9b074edec",
+      "rp2040_sim-0.1.0.tar.gz": "0366d277d083635817a64fc5472dcb2acae03c71a0965d967283b97c7995dc81"
+    },
+    "build": {
+      "path": "build/rp2350-phase7-unprivileged/package-build.log",
+      "result": "{\"rp2040_sim-0.1.0.tar.gz\": \"0366d277d083635817a64fc5472dcb2acae03c71a0965d967283b97c7995dc81\", \"rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl\": \"15f456c7c08d684eb2a974ff7ed7d8d20116b3d63a69984c4e1719a9b074edec\"}",
+      "sha256": "b2277ccdfc62420d6134ae4fe71eff55355332b3a062c3f80f56c476b2cd9998"
+    },
+    "cli": "Expected BREAKPOINT exit with SVC=2, faults=1, CFSR=00000082, value=55667788",
+    "installed": {
+      "path": "build/rp2350-phase7-unprivileged/installed.log",
+      "result": "Installed CLI expected breakpoint, RP2040 smoke and global stock-Unicorn isolation passed",
+      "sha256": "aabc11d09541a91355132f96466a6d2571d5daddb7f63727c7dca649324748e7"
+    },
+    "installed_gui": {
+      "path": "build/rp2350-phase7-unprivileged/installed-gui.log",
+      "result": "Installed GUI four views, privilege/fault inspector, both cores, step/reset and shutdown passed",
+      "sha256": "b0420abb90e747805949f49c19d7ecd915fe9d1fb5ab7b4fb098523f51179b8f"
+    },
+    "source_matches_checkout": true
+  },
+  "phase7_complete": false,
+  "remaining": [
+    "SAU and relevant Secure/Non-secure state, aliases, transitions and faults",
+    "Peripheral ACCESSCTRL/security enforcement and broader bus-fault coverage",
+    "Pinned authentic RP2350 ROM, QMI/XIP/BOOTRAM/power boot path, PICOBIN/Arm UF2 validation",
+    "Pico 2 MicroPython and release acceptance in Phase 8; RISC-V excluded"
+  ],
+  "schema": 1,
+  "sdk_profile": "rp2350-sdk-coproc-v2",
+  "sdk_version": "2.2.0",
+  "source_sha256": {
+    "CMakeLists.txt": "7585afa28a3882b4d591f731dac0d248859f953a8d5bbc87b82545fca907f4ee",
+    "MANIFEST.in": "14aaa2431412c0789a3b8a708f0aebfeb1b59acdd222213d6822de12676e9c75",
+    "THIRD_PARTY_NOTICES.md": "9e5966cae814c565aa905645326bce2f50ad90c0fc3736a7df44073abd33cabf",
+    "bindings/backend.py": "b5b8ff2ea81956f749cde52524d8f0ace8c7ae5a74236801208ed22a5b62b137",
+    "bindings/build.py": "f7c98f34d68401f88dbd34372737d02ffbc07ac73929766af819ee448c192d87",
+    "bindings/unicorn/fp_permission.c": "aaab741949e4525bdfa13c121584203cc8f843467e19413240cc9e9063f80ecd",
+    "bindings/unicorn/mclass_state.c": "49198b0bcdd513e28f24dac4642e1efd7c19146a158b38cd917999efb43ce196",
+    "bindings/unicorn/ppb_permission.c": "608647d14d458bbbd085b2918a588854e6085c81324eba4f7fad131d9344cf76",
+    "docs/rp2350-phase7-unprivileged.md": "373545bb729dad8fee518abc67675c54869ff3f3b1f78c2a689421c1c4aef334",
+    "engine/include/mclass_backend.h": "d9850d336cc3af134dbc6b35c2ca1d196ddaf4ee0cb1a38cb2e0391ab1392643",
+    "engine/include/rp2040_sim.h": "efb6801af08df672e4f65aa72cc9c060b001906092a1c1957472b2ef951c03ea",
+    "engine/src/backend.c": "6e9c10a06498e923c7c49819b2670b689dccfd3f2f83bd8745b8ce9891168f68",
+    "engine/src/bootrom.c": "bf6f1cb840287a0231a852d8f4ac7b214b84a853adaab30c5070dab46115ede6",
+    "engine/src/bus.c": "e979e788df6ab01ece4a9b12b5fd0c8f6b4f1a122b67d96e899e1fb8b6b95946",
+    "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+    "engine/src/coproc.h": "0e3ebbd5f77c8d5be68182c3aea224b02eb6b8b85008e3e3756a911584a73785",
+    "engine/src/cpu.c": "4cf5b9f3681a6959b93c96f186398a43eec52a824b191cbcfd83e64f9df07dc6",
+    "engine/src/dma.c": "67027ced617fdb382917320ba77263af9a1a0d4a04b8026048fc88f8fc9003d1",
+    "engine/src/flash.c": "ce99315574b44f89bf481998e64f84aea6b1261bcc6b2d4992dfc7a6a1a6e89d",
+    "engine/src/gpio.c": "c7ef74db17766b99305534603e12a3b4315eeb82d04c194e3325221e201e857f",
+    "engine/src/image.c": "9055e4810d8c3130522cf37a00fd31cd40a62f7bf4ee86de83c9be5567ffe2b1",
+    "engine/src/m33.c": "0e6e64720a3c311524ea0dc9f3be6904ac0a5c70ab3271b4d1eb6451cd3a5590",
+    "engine/src/m33.h": "bb31e679706d3a446f1e753c900d3c967e0eed04ec36225c3175fdcf97cdfade",
+    "engine/src/multicore.c": "66882d7a1180b3474b311728dd8c16a4918ea21b6db55b23baa5bc1d63cd5e26",
+    "engine/src/peripherals.c": "35b16721cefb194c84a4612f58841d5a8b557ca366957fe9319028954ef2b1e1",
+    "engine/src/pio.c": "43bb46d01be7d2b20ff8fb81538288921c1fa73bf24b4949e3dfd27325e14f43",
+    "engine/src/rp2350.c": "1300b12553c33dad6216e221336693aba1b8934a6591160992b9e4e029ea0a76",
+    "engine/src/rp2350.h": "865f92a67e7b2ca8476a748ac024062af01a0478b555e753d6c9699e2106ac36",
+    "engine/src/rp2350_adc.c": "97fc33e3afad82253f3413fbbc655d508f01575427c5b173f31adcdac9ee48eb",
+    "engine/src/rp2350_adc.h": "f5890347860d2f5af2ae1536d26e7a707ad622afbb51ca593ad1f52cea2bc91e",
+    "engine/src/rp2350_pwm.c": "9913cf1016b4da63ab259f390411edc04fc35c48af78a71dd4c7c268945fd8bb",
+    "engine/src/rp2350_pwm.h": "dc67c6557fa31d8fa7b418e4d25cc4b8c9ee7a1b2c5db68cbc43cca4ec62373d",
+    "engine/src/rtc.c": "8df0af744d6b904d7d1176cb91f606ec53307ace6661bd6dd0bfc5735db9bb4d",
+    "engine/src/scheduler.c": "4b032a628f2462f34e7b91f96c5d31ceefbba4456fde5e0aa153987ba22ade41",
+    "engine/src/sim.c": "272a1ae21045b09f01b3b08ca39437674b217e0708a3515a52ede565b818d6e6",
+    "engine/src/sim_internal.h": "855f712d03bb3e2e8abe526daaa1567730a705f9934e9178ac57d5e06f47cf44",
+    "engine/src/system.c": "49f069c935d717dd36241a9821f92792b2e1b34d9e09cf14eeba1deaddd7a44d",
+    "engine/src/target.c": "0ab4bf0509cf2b478cdd47c28504df98b0913f81f1a037587514fcd6ff84a25f",
+    "engine/tests/test_engine.c": "4ceafedbfb1d32294542bc8e8be53594c366b2c4dbee2b1d477c40b3215dc80a",
+    "examples/pico2-sdk-unprivileged.json": "7db32635fea760ea3c1bc7848604c9f1f1b90dd6057aa39ce3e3f8b994d4ae28",
+    "examples/pico2-unprivileged.json": "ced9d2cea959c9367d054ebad5f3274d7343def415c7f4e708b93156d2997e57",
+    "firmware/rp2350_phase7/unprivileged.c": "3b12e3bfb811d4501ec39714d95c239c4eaaad43aa0124cc40efe39b74c39949",
+    "plan/rp2350-arm.md": "2cfdd6f6a14ead16e9e08dc1057557146e5f85b3680c2db05d329a3f444c51bb",
+    "python/rp2040_sim/engine.py": "184fbc60e0a13ddb6f8aaa22f583954019a4f1a0dd98885d710b8e8b1291dfea",
+    "python/rp2040_sim/gui/cores.py": "c80cbab1a5a8cfa9204b8b01d8fb77214cc0411fada3fde6d9de2c4bc1cf9170",
+    "python/rp2040_sim/targets.py": "6c3e047106d2e24b1ca98357c6a8dfc34ac84b4394d90fdbcf094f75916692eb",
+    "tests/test_backend_private.py": "cb280e8eece6166caab62d48efa7a4d38d3c22dfb38db830830a9b35bca84c88",
+    "tests/test_rp2350_unprivileged.py": "656819cea786b9f7371b7ef5cb03b3da3a4afb619fb99003d461bd755e8f1a1e",
+    "tests/test_target_engine.py": "6991f6c2850a8c14cbda99739e6ccf1125f9f43e288734b64233755b238a0ff6",
+    "tests/test_target_projects.py": "d5190533e7458699714b7cb992b5a862061aee5a8538b837574b0a8c0028d2dd",
+    "tests/test_target_views.py": "30ba1ecb858e99cbae09c5cd874659d313a9d94ca527b58affc1e89d2ab2ccdb"
+  },
+  "tests": {
+    "cpu_mpu_target_gui_backend": {
+      "path": "build/rp2350-phase7-unprivileged/regression-final.log",
+      "result": "362 passed in 66.63s (0:01:06)",
+      "sha256": "fcb406dd0ef7bd1c5568bcb306032d2475ad193e6dcf6d197eca01c403f81bfa"
+    },
+    "note": "362, 185 and 214 are disjoint selected file batches. The 51 user-mode oracles and 50 earlier MPU oracles are included in 362. No complete-suite run is claimed.",
+    "rp2040": {
+      "path": "build/rp2350-phase7-unprivileged/rp2040-regression.log",
+      "result": "185 passed in 4.01s",
+      "sha256": "b02fac1247fb066432ecc9a332083ec0024fa0cde3e99ba2965f993842c4c6c4"
+    },
+    "sdk_peripherals_coprocessors_projects": {
+      "path": "build/rp2350-phase7-unprivileged/sdk-peripherals.log",
+      "result": "214 passed in 115.31s (0:01:55)",
+      "sha256": "31db933cbe5c11d57dd3693c1ec3a68669e9ec3caa4f7bb690b60eb11ea7765f"
+    },
+    "selected_regression_total_passed": 761,
+    "user_oracle_cases": 51
+  }
+}

@@ -36,7 +36,8 @@ def wait_for(app, condition, timeout=5):
         app.processEvents()
         if time.monotonic() > end:
             raise AssertionError("GUI condition timed out")
-        QTest.qWait(5)
+        # Yield Python time to the simulation worker between event pumps.
+        time.sleep(.005)
 
 
 def menu_action(menu, text):

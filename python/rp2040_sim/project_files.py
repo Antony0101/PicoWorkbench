@@ -107,12 +107,22 @@ def save_folder(project, folder, source_text):
             content = original.read_bytes()
             if target.board != 'pico':
                 if key == 'firmware':
-                    from .images import validate_elf
-                    if content[:4] != b'\x7fELF':
-                        raise ValueError('Pico 2 project firmware must be an explicitly selected Arm ELF; RP2350 UF2/ROM loading is not implemented')
-                    validate_elf(content, target=target, startup=project.startup)
+                    from .images import validate_image
+                    provenance = None
+                    if content.startswith(b'\x7fELF') and project.startup in ('sdk','rom'):
+                        from .sdk_projects import BuildManifest
+                        provenance = BuildManifest.load(original, target=target, startup=project.startup)
+                        if provenance is None and project.startup=='sdk':
+                            raise ValueError('Pico 2 SDK firmware is missing a matching verified build manifest')
+                        if provenance is not None:
+                            files[Path(str(relative)+'.manifest.json')] = (json.dumps(provenance.to_dict(), indent=2)+'\n').encode()
+                    validate_image(content, target=target, startup=project.startup, provenance=provenance)
+                    if project.startup=='rom' and content.startswith(b'\x7fELF'):
+                        from .images import elf_flash
+                        elf_flash(content,target=target)
                 elif key == 'bootrom':
-                    raise ValueError('Pico 2 ROM assets are not supported yet; an RP2040 B2 ROM cannot be reused')
+                    from .images import bootrom
+                    bootrom(content,target=target)
             files[relative] = content
             setattr(saved, key, str(folder / relative))
         elif key == 'firmware' and not project.sdk_project and target.board == 'pico':

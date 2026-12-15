@@ -1,0 +1,56 @@
+{
+  "date": "2026-12-14",
+  "limits": [
+    "Transaction timing, no electrical bus waveform/arbitration/stretching",
+    "No slave or 10-bit address mode",
+    "Only implemented interrupt sources become active",
+    "DREQ enables stored for SDK init; no RP2350 DMA execution",
+    "SPI/PWM/ADC and later chip milestones remain pending"
+  ],
+  "milestone": "rp2350-phase4-i2c-master",
+  "model_version": 5,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_contract": "passed",
+    "harness_sha256": "4d6c6bfa7ecb058215e84e1bd940b64287c9d8f3040f6c6418fbb0abc7d04dd5",
+    "i2c0_i2c1_ack_nack_irq_reset_oracles": "passed"
+  },
+  "package": {
+    "installed_i2c_sensor": "passed",
+    "installed_sdk_math_uart_pico_regression_and_gui": "passed",
+    "native_source_sha256": {
+      "engine/src/bus.c": "353c939d2772e250a131eb6fdc3bd1dc6dd2b703dfa689f50ef079a3dd981b7b",
+      "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+      "engine/src/m33.c": "86ec8bc5549fc346bbf6db189e648dc02a7be90571b67efa2d0f55175b541e78",
+      "engine/src/rp2350.c": "0ee6d03ded065f65448b57c393b81cb8b5f20e7459ed2554cf3cf58c3aaf486d"
+    },
+    "report_timing": "Evidence generated after packaging",
+    "runtime_test_sources_match_archive": true,
+    "sdist_sha256": "f72950c7075ef180df11b7413fc98344fbe0352aaee24ec84168293fcd701bd7",
+    "wheel": "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl",
+    "wheel_sha256": "b01cfa4ce503f010bd68f7a77857136a44f0e207c311fb7d0da2df8b0c690d75"
+  },
+  "schema": 1,
+  "scope": "I2C0/1 7-bit master transaction model, reset, IRQ36/37 and sensor/SSD1306 routing; remaining Phase4 peripherals pending",
+  "source_sha256": {
+    "engine/src/m33.c": "86ec8bc5549fc346bbf6db189e648dc02a7be90571b67efa2d0f55175b541e78",
+    "engine/src/peripherals.c": "e38725a1593ee3fe6d04d318fef8655cb32619b00ef7ffdd908ef4c7966551b6",
+    "engine/src/rp2350.c": "0ee6d03ded065f65448b57c393b81cb8b5f20e7459ed2554cf3cf58c3aaf486d",
+    "engine/src/scheduler.c": "af91ae85ebd8b37099159b565bd4a464ad7b9d6dd823668d5c91939b2a294a9f",
+    "engine/src/sim_internal.h": "ef912d03764e999071f4855c59e9bc27c4dc68f2189d22ea53b2553e63c8dcf3",
+    "examples/pico2-sdk-i2c.json": "9347b1d7925d2e401bb3effbde1bfc7234903fca5bfd26833c733eb0376a0615",
+    "firmware/rp2350_phase4/i2c.c": "4fb152f27c47a8ac92f3a2a2f94f80e76acbda0f05eafa28009234538f6033fd",
+    "python/rp2040_sim/controller.py": "8bd5cc308d04bf952a08f467950a7ed1b7c44487d4ba84f1a2bb326064e9fb8c",
+    "python/rp2040_sim/targets.py": "3c4fbdc9bbbac60521edc6efade4589974c5328d8bc0804ad77f8d3e20f2085c",
+    "tests/test_rp2350_i2c.py": "2ca4f01fcb007410ca67d62505f8a8ade7719c376b0376af9ba2c083ab7697f7"
+  },
+  "suite": {
+    "duration_seconds": 274.32,
+    "failed": 0,
+    "final_targeted_passed": 38,
+    "full_log_sha256": "13d6565bc4eca5057e2b2554cfa711bcca1d3f3e4f08265d2938a59cd6c5994f",
+    "new_i2c_cases": 10,
+    "passed": 857,
+    "skipped": 18
+  }
+}

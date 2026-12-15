@@ -21,10 +21,21 @@ See the [compatibility matrix](docs/compatibility.md) before choosing a workload
 - Use the MicroPython UART REPL and manage files in simulated flash.
 - Open editor, output and inspector panels in separate windows sharing one chip.
 - Save circuit projects, export flash and replay recorded inputs from the CLI.
-- Create Pico 2 Arm projects, design circuits and save board-specific source/linker files.
+- Build and run experimental two-core Pico 2 Arm C projects with GPIO, UART, timers, I²C, SPI, PWM, ADC, PIO and DMA.
 
-Pico 2 currently supports project editing; its firmware execution is planned for
-the next milestone. See [Pico 2 project support](docs/rp2350-phase1.md).
+Pico 2 supports Arm Secure direct-load C and a configured SDK 2.2.0 startup
+shortcut. Open **File → Examples → Pico 2 SDK blink** or **Pico 2 SDK UART**,
+set up the SDK/toolchain, press **F7** to build, then **F5** to run. The
+[Pico 2 SDK profile](docs/rp2350-phase3.md) uses upstream GPIO and VFP/DCP math defaults.
+The [Phase 4 guide](docs/rp2350-phase4.md) adds ADC/dashboard examples, watchdog
+ELF restart and POWMAN timekeeping. [PIO/DMA](docs/rp2350-phase5.md) and
+[both Arm cores](docs/rp2350-phase6.md) have their own SDK examples.
+The [Secure MPU step](docs/rp2350-phase7-mpu.md) adds per-core protection and
+MemManage recovery with direct/SDK examples. [Secure user mode and SVC](docs/rp2350-phase7-unprivileged.md)
+add Thread privilege, user MPU permissions and PPB BusFault recovery.
+[Phase 7](docs/rp2350-phase7.md) adds SAU, Secure/Non-secure calls, ACCESSCTRL,
+validated Arm Secure UF2 and ordinary flash boot through the real A2 ROM.
+Pico 2 MicroPython remains Phase 8. The [direct C preview](docs/rp2350-phase2.md) needs ARM GCC only.
 
 PIO, DMA and two-core examples are included. Core-0 B2 ROM boot is supported
 following a separate ROM preparation step. USB/BOOTSEL transfers, an analog circuit
@@ -32,15 +43,15 @@ solver and general Arduino/CircuitPython compatibility are not implemented.
 
 ## Quick start on Linux
 
-You need **Python 3.10+**, a C compiler, matching Python development headers and a
-working Linux desktop display. Python 3.12 on Linux x86-64 is the tested setup.
+You need **Python 3.10+**, a C compiler, matching Python development headers,
+CMake, Ninja and a working Linux desktop display. Python 3.12 on Linux x86-64 is the tested setup.
 No physical Pico, ARM compiler or Pico SDK is needed to run the bundled C demos.
 
 On Ubuntu/Debian, install the build prerequisites:
 
 ```sh
 sudo apt update
-sudo apt install build-essential python3-dev python3-venv
+sudo apt install build-essential python3-dev python3-venv cmake ninja-build
 ```
 
 Clone this repository or extract its source archive, then run these commands
@@ -53,7 +64,10 @@ python3 -m venv .venv
 .venv/bin/rp2040-sim gui
 ```
 
-Installation downloads Python dependencies and compiles the native engine.
+Installation downloads Python dependencies and compiles the native engine with
+a private, pinned Unicorn source build. For offline builds, set
+`PICOWORKBENCH_UNICORN_ARCHIVE` to the verified source archive; see
+[backend build instructions](docs/backend.md#dependencies-and-distribution).
 For minimal Linux/WSL installations, see the
 [installation and display guide](docs/getting-started.md) for Qt runtime packages
 and troubleshooting. Native Windows and macOS builds are not validated.

@@ -1,0 +1,154 @@
+{
+  "backend_identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-c7d5b3097853397405caa1af53aece061aa768060f9d43063cfd39e7a37e7230",
+  "date": "2026-12-15",
+  "environment": {
+    "arm_compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "machine": "x86_64",
+    "python": "3.14.8",
+    "system": "Linux"
+  },
+  "host_startup_observation": {
+    "core_pid": 106162,
+    "diagnosis": "No simulator frame in the recorded stack; no reproduced simulator cause established; no core extracted or system settings changed",
+    "event": "One Python 3.14 test process segfaulted during import/pending-call handling before the selected firmware build ran",
+    "isolated_rom_test": "passed",
+    "isolated_watchdog_test": "passed",
+    "resource_check": "10 GiB available, no swap use"
+  },
+  "implemented": [
+    "Eight Secure MPU regions per M33 core; TYPE/CTRL/RNR/RBAR/RLAR/aliases/MAIR read/write",
+    "Native CPU load/store enforcement; 32-byte limits; RO/XN; default background; overlap faults; permission invalidation",
+    "Manual-instruction fetch checks, destination fetch PC, MemManage priority/masks and HardFault escalation",
+    "HFNMIENA/FAULTMASK negative-priority bypass, active SHCSR, CFSR W1C and MMFAR",
+    "Per-core isolation, cold/watchdog/core1 reset, eager FP context, CPU/debugger/DMA master separation",
+    "SDK GS buffer protection, retry and shared RAM/exclusive-monitor write path",
+    "Size-checked native snapshots, Python MPU DTOs, Runner inspection and direct/SDK examples"
+  ],
+  "limits": [
+    "Only privileged Secure execution is accepted",
+    "Derived MPU stacking/unstacking recovery, lazy FP and security transitions remain unsupported",
+    "MAIR/shareability storage with functional timing, no cache/electrical/cycle-accuracy or physical Pico2 claim",
+    "SDK ROM calls remain bounded shortcuts; no authentic ROM boot or security-isolation claim",
+    "No leak-sanitizer claim"
+  ],
+  "milestone": "rp2350-phase7-secure-mpu-first-step",
+  "model_version": 11,
+  "native": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan": {
+      "path": "build/rp2350-phase7-mpu/cmake-sanitize-final.log",
+      "result": "Pico 2 Secure MPU native recovery and reset oracle passed",
+      "sha256": "23f057100f73e0d0fc8eca97ed94d7bd1d67b10a512e861ea5ad109d182e486f"
+    },
+    "normal": {
+      "path": "build/rp2350-phase7-mpu/cmake-native-final.log",
+      "result": "Pico 2 Secure MPU native recovery and reset oracle passed",
+      "sha256": "6023dee9f79ba874c676fd9783e99e959ce69c440837045100173e9318c15dc4"
+    },
+    "oracles": "Direct and SDK recovery/reset each run with two instruction budgets"
+  },
+  "package": {
+    "artifacts": {
+      "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl": "419afb85880f4922e2fac45c904b042b811f00c3e7bdf7ad54b643c8246914e6",
+      "rp2040_sim-0.1.0.tar.gz": "2b427c5aaf58a2901f57338f63ff0fbbe45f69b7fea07ab18166681bf0e14ecb"
+    },
+    "build": {
+      "path": "build/rp2350-phase7-mpu/package-build.log",
+      "result": "{\"rp2040_sim-0.1.0.tar.gz\": \"2b427c5aaf58a2901f57338f63ff0fbbe45f69b7fea07ab18166681bf0e14ecb\", \"rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl\": \"419afb85880f4922e2fac45c904b042b811f00c3e7bdf7ad54b643c8246914e6\"}",
+      "sha256": "0dee37517db243ebd7d6b368f7c046d345d0f5cdca408450e6506ece7798b360"
+    },
+    "cli": "Expected BREAKPOINT exit verified with successful MemManage output",
+    "installed": {
+      "path": "build/rp2350-phase7-mpu/installed.log",
+      "result": "Installed RP2040 and global stock-Unicorn isolation passed",
+      "sha256": "b8fca4141889c3a2e78ed97b2fd5d3696676805980639463e42faf20263e82d9"
+    },
+    "installed_gui": {
+      "path": "build/rp2350-phase7-mpu/installed-gui.log",
+      "result": "Installed GUI four views, MPU/fault inspection, both cores, step/reset and clean shutdown passed",
+      "sha256": "10c0e80cf51ffb070f6fae4a8a9ddbd40ca150a1ec117bbcf249feef96defb4d"
+    },
+    "source_matches_checkout": true
+  },
+  "phase7_complete": false,
+  "remaining": [
+    "Unprivileged execution and SAU/Secure-Non-secure state/aliases",
+    "Peripheral ACCESSCTRL/security enforcement and broader architectural fault support",
+    "Pinned authentic RP2350 ROM, QMI/XIP/BOOTRAM/power boot path, PICOBIN/Arm UF2 validation",
+    "Pico 2 MicroPython and release acceptance in Phase 8; RISC-V excluded"
+  ],
+  "schema": 1,
+  "sdk_profile": "rp2350-sdk-coproc-v2",
+  "sdk_version": "2.2.0",
+  "source_sha256": {
+    "bindings/backend.py": "56a7d3c9fddb529d6e5883273aa4862693a93ded842fe0f56f1792970547cc11",
+    "bindings/build.py": "f7c98f34d68401f88dbd34372737d02ffbc07ac73929766af819ee448c192d87",
+    "bindings/unicorn/fp_permission.c": "aaab741949e4525bdfa13c121584203cc8f843467e19413240cc9e9063f80ecd",
+    "bindings/unicorn/mclass_state.c": "71b91afd2bb6015daf7d238ed67e2adb6d7f4a2d1e96b22823be661ca4e092b3",
+    "engine/include/mclass_backend.h": "d790ebf6533f87b1d985498a095eb8416f425de73a83388bcb70841c923805a4",
+    "engine/include/rp2040_sim.h": "ec88b499331ff39bf737d715b3ccb67a535475467240f89b2a6fa2043aa2cb5b",
+    "engine/src/backend.c": "6e9c10a06498e923c7c49819b2670b689dccfd3f2f83bd8745b8ce9891168f68",
+    "engine/src/bootrom.c": "bf6f1cb840287a0231a852d8f4ac7b214b84a853adaab30c5070dab46115ede6",
+    "engine/src/bus.c": "e979e788df6ab01ece4a9b12b5fd0c8f6b4f1a122b67d96e899e1fb8b6b95946",
+    "engine/src/coproc.c": "8e7160ae8a3c68c675c56a31e3a2415e798e842fc99ffb122b2c8f0e9db70358",
+    "engine/src/coproc.h": "0e3ebbd5f77c8d5be68182c3aea224b02eb6b8b85008e3e3756a911584a73785",
+    "engine/src/cpu.c": "4cf5b9f3681a6959b93c96f186398a43eec52a824b191cbcfd83e64f9df07dc6",
+    "engine/src/dma.c": "67027ced617fdb382917320ba77263af9a1a0d4a04b8026048fc88f8fc9003d1",
+    "engine/src/flash.c": "ce99315574b44f89bf481998e64f84aea6b1261bcc6b2d4992dfc7a6a1a6e89d",
+    "engine/src/gpio.c": "c7ef74db17766b99305534603e12a3b4315eeb82d04c194e3325221e201e857f",
+    "engine/src/image.c": "9055e4810d8c3130522cf37a00fd31cd40a62f7bf4ee86de83c9be5567ffe2b1",
+    "engine/src/m33.c": "056acb1fd8b7941d334dd92c254083ab7f16ff77e75b6f00df674477f7b7542f",
+    "engine/src/m33.h": "854fa2c74d6fdcb4578e0143af22d10f4ff7b1cb502d6d012563620fcdd21fe2",
+    "engine/src/multicore.c": "66882d7a1180b3474b311728dd8c16a4918ea21b6db55b23baa5bc1d63cd5e26",
+    "engine/src/peripherals.c": "35b16721cefb194c84a4612f58841d5a8b557ca366957fe9319028954ef2b1e1",
+    "engine/src/pio.c": "43bb46d01be7d2b20ff8fb81538288921c1fa73bf24b4949e3dfd27325e14f43",
+    "engine/src/rp2350.c": "1300b12553c33dad6216e221336693aba1b8934a6591160992b9e4e029ea0a76",
+    "engine/src/rp2350.h": "865f92a67e7b2ca8476a748ac024062af01a0478b555e753d6c9699e2106ac36",
+    "engine/src/rp2350_adc.c": "97fc33e3afad82253f3413fbbc655d508f01575427c5b173f31adcdac9ee48eb",
+    "engine/src/rp2350_adc.h": "f5890347860d2f5af2ae1536d26e7a707ad622afbb51ca593ad1f52cea2bc91e",
+    "engine/src/rp2350_pwm.c": "9913cf1016b4da63ab259f390411edc04fc35c48af78a71dd4c7c268945fd8bb",
+    "engine/src/rp2350_pwm.h": "dc67c6557fa31d8fa7b418e4d25cc4b8c9ee7a1b2c5db68cbc43cca4ec62373d",
+    "engine/src/rtc.c": "8df0af744d6b904d7d1176cb91f606ec53307ace6661bd6dd0bfc5735db9bb4d",
+    "engine/src/scheduler.c": "4b032a628f2462f34e7b91f96c5d31ceefbba4456fde5e0aa153987ba22ade41",
+    "engine/src/sim.c": "272a1ae21045b09f01b3b08ca39437674b217e0708a3515a52ede565b818d6e6",
+    "engine/src/sim_internal.h": "855f712d03bb3e2e8abe526daaa1567730a705f9934e9178ac57d5e06f47cf44",
+    "engine/src/system.c": "49f069c935d717dd36241a9821f92792b2e1b34d9e09cf14eeba1deaddd7a44d",
+    "engine/src/target.c": "62e6a2fc5de04510c3a8075933ca329197e686371ea8eebed24ba48824eae3e0",
+    "engine/tests/test_engine.c": "215f1bb107eb707dc1abdf775e0b3a8ab2f969f04c82012556603d071084f229",
+    "examples/pico2-mpu.json": "3ea5cab261a0d97be6d98a288ad776a4e053a701685c8aa615d2b0a4eac659a4",
+    "examples/pico2-sdk-mpu.json": "cdd480eddb62e3ee141ddcded8e0ba1d13efe2990fb716106e5f491fc2fadb5c",
+    "firmware/rp2350_phase7/mpu.c": "61c838848c89969265f973974064cdbd4115a635490fc1e8225b1dbb0bbd3cd9",
+    "python/rp2040_sim/engine.py": "48ff7d13bf6d342f5fc0ac033ad9747070490a72a7f7ee2396bd0ddf10bd6759",
+    "python/rp2040_sim/gui/cores.py": "2f5843c5455261d5e0a36c6854dc2483393bfa7686cc356ff2bc4caca81d4d2e",
+    "python/rp2040_sim/targets.py": "be902358305e749d268c55da266a21ee5a22365d338c17f9e6aec1a3088c00a8",
+    "tests/test_backend_private.py": "b33dc801ffeb716d37f14a8519f7accc77b947c6eb581b98144e9f346aa072d2",
+    "tests/test_rp2350_mpu.py": "1e68400b1d5acc1e6d085ff81c786e143a92f2dcbdcb973a1beb2f2ed2bac389",
+    "tests/test_target_engine.py": "80dbaca6fec794df75e0dff902268b5a632e44ef26bbbbdb563c88c44d44f76a",
+    "tests/test_target_projects.py": "1d23c747d0aa27327b35dbbe62789d8389ef08b26b81b2929db3b8574537407e",
+    "tests/test_target_views.py": "1c74950a49c9c074c6a9df5391e309571a57eeeaf29ede9bd7938c3377fdc05b"
+  },
+  "tests": {
+    "mpu_cpu_target_gui_private_backend": {
+      "path": "build/rp2350-phase7-mpu/regression-final.log",
+      "result": "307 passed in 52.47s",
+      "sha256": "64bf2f34552bae13be43a732164bb015b267363e88f5d1f6ef3e6f8745117a99"
+    },
+    "mpu_oracles": {
+      "path": "build/rp2350-phase7-mpu/mpu-final.log",
+      "result": "50 passed in 12.35s",
+      "sha256": "bbc14c777e1dbde471f608948568a82d6c56a269172b99bdad3c09f7bc3e6616"
+    },
+    "note": "307, 185 and 214 cases are disjoint selected file batches; the 50 MPU cases are included in 307. No complete-suite run is claimed.",
+    "rp2040": {
+      "path": "build/rp2350-phase7-mpu/rp2040-regression.log",
+      "result": "185 passed in 3.97s",
+      "sha256": "0c1b6cd7c017c767bdca88865c082daabc2964a981da11284138e0eba7354542"
+    },
+    "sdk_peripherals_coprocessors_projects": {
+      "path": "build/rp2350-phase7-mpu/sdk-peripherals.log",
+      "result": "214 passed in 99.47s (0:01:39)",
+      "sha256": "4a11e402e2d0b4f728bcd8e91d718ecbc180fe49aff9bb7f827546f92c08e78b"
+    },
+    "selected_regression_total_passed": 706
+  }
+}

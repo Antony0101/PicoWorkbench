@@ -6,11 +6,16 @@ from PySide6.QtWidgets import (
 from .help import help_button, set_help
 
 
-def request_name(number):
-    if number < 16:
+def request_name(number, rp2350=False):
+    if number < (24 if rp2350 else 16):
         return f"PIO{number // 8} {'RX' if number & 4 else 'TX'}{number & 3}"
-    if number == 36:
+    if number == (48 if rp2350 else 36):
         return "ADC"
+    if rp2350:
+        if 24 <= number < 28: return f"SPI{(number-24)//2} {'RX' if number&1 else 'TX'}"
+        if 28 <= number < 32: return f"UART{(number-28)//2} {'RX' if number&1 else 'TX'}"
+        if 32 <= number < 44: return f"PWM wrap {number-32}"
+        if 44 <= number < 48: return f"I2C{(number-44)//2} {'RX' if number&1 else 'TX'}"
     if 59 <= number <= 62:
         return f"Timer {number - 59}"
     if number == 63:
@@ -95,7 +100,9 @@ class DmaInspector(QWidget):
                 status = "Paused" if not channel.ctrl & 1 else "Waiting" if channel.waiting else "Running"
             else:
                 status = "Idle"
-            values = (row, status, channel.remaining, channel.reload, request_name((channel.ctrl >> 15) & 63))
+            rp2350 = getattr(state, 'rp2350', False)
+            values = (row, status, channel.remaining, channel.reload,
+                      request_name((channel.ctrl >> (17 if rp2350 else 15)) & 63, rp2350))
             for col, value in enumerate(values):
                 self.channels.item(row, col).setText(str(value))
         self.refresh_details()
@@ -110,15 +117,21 @@ class DmaInspector(QWidget):
                 'DMA registers, transfer state and pacing are not implemented for this target.')
             return
         c = self.snapshot.channels[row]
+        rp2350 = getattr(self.snapshot, 'rp2350', False)
+        shift = 2 if rp2350 else 0
         width = ("byte", "halfword", "word", "reserved")[(c.ctrl >> 2) & 3]
-        ring = (c.ctrl >> 6) & 15
-        wrap = f"{1 << ring} bytes on {'write' if c.ctrl & (1 << 10) else 'read'}" if ring else "off"
-        chain = (c.ctrl >> 11) & 15
+        ring = (c.ctrl >> (6+shift)) & 15
+        wrap = f"{1 << ring} bytes on {'write' if c.ctrl & (1 << (10+shift)) else 'read'}" if ring else "off"
+        chain = (c.ctrl >> (11+shift)) & 15
+        def direction(write):
+            inc = c.ctrl & (1 << (6 if rp2350 else 5)) if write else c.ctrl & 16
+            rev = rp2350 and c.ctrl & (1 << (7 if write else 5))
+            return ('decrement' if inc else 'skip alternate') if rev else ('increment' if inc else 'fixed')
         timers = '\n'.join(f"Timer {i}: {value >> 16}/{value & 65535}" for i, value in enumerate(self.snapshot.timers))
         self.details.setPlainText(
             f"Channel {row} · {width}\n"
-            f"READ_ADDR  {c.read_addr:08x}  {'increment' if c.ctrl & 16 else 'fixed'}\n"
-            f"WRITE_ADDR {c.write_addr:08x}  {'increment' if c.ctrl & 32 else 'fixed'}\n"
+            f"READ_ADDR  {c.read_addr:08x}  {direction(False)}\n"
+            f"WRITE_ADDR {c.write_addr:08x}  {direction(True)}\n"
             f"CTRL       {c.ctrl:08x}\nRing: {wrap}\n"
             f"Chain: {'disabled' if chain == row else f'channel {chain}'}\n"
-            f"Byte swap: {bool(c.ctrl & (1 << 22))} · Quiet IRQ: {bool(c.ctrl & (1 << 21))}\n\n{timers}")
+            f"Byte swap: {bool(c.ctrl & (1 << (22+shift)))} · Quiet IRQ: {bool(c.ctrl & (1 << (21+shift)))}\n\n{timers}")

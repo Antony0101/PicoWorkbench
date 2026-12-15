@@ -13,6 +13,168 @@ static uint32_t spi_raw(spi_t *b) {
     return (b->cr1 & 2) ? 8u | (b->count >= 4 ? 4u : 0) : 0;
 }
 
+uint32_t sim_spi_irq(sim_t *s, unsigned index) {
+    spi_t *b = &s->spi[index];
+    /* PL022 raw TX-empty is asserted even at reset. The RP2040 profile
+     * retains its original enable-gated functional IRQ contract. */
+    return sim_is_rp2350(s) ? b->raw | 8u | (b->count >= 4 ? 4u : 0) : spi_raw(b);
+}
+
+static void spi_receive(sim_t *s, unsigned index, uint8_t value) {
+    spi_t *b = &s->spi[index];
+    if (b->count == 8) {
+        if (sim_is_rp2350(s)) b->raw |= 1; /* Drop push-on-full, sticky ROR. */
+        else sim_fail(s, "SPI RX FIFO overflow");
+    } else b->rx[(b->head + b->count++) % 8] = value;
+}
+
+uint32_t sim_i2c_read(sim_t *s, unsigned index, uint32_t off, bool peek, bool *available) {
+    *available = true;
+    i2c_t *b = &s->i2c[index];
+        switch (off) {
+        case 0x00: return b->con;
+        case 0x04: return b->tar;
+        case 0x10: {
+            uint32_t value = b->count ? b->rx[b->head] : 0;
+            if (b->count && !peek) { b->head = (b->head + 1) % 16; b->count--; }
+            return value;
+        }
+        case 0x14: case 0x18: case 0x1c: case 0x20: return b->timings[(off - 0x14) / 4];
+        case 0x2c: return i2c_raw(b) & b->mask;
+        case 0x30: return b->mask;
+        case 0x34: return i2c_raw(b);
+        case 0x38: return b->rx_tl;
+        case 0x3c: return b->tx_tl;
+        case 0x40: { uint32_t v = i2c_raw(b); if (!peek) { b->raw = 0; b->abort_source = 0; } return !!v; }
+        case 0x54: { uint32_t v = b->raw & 0x40; if (!peek) { b->raw &= ~0x40u; b->abort_source = 0; } return !!v; }
+        case 0x60: { uint32_t v = b->raw & 0x200; if (!peek) b->raw &= ~0x200u; return !!v; }
+        case 0x6c: case 0x9c: return b->enabled;
+        case 0x70: return 6u | (b->count ? 8u : 0) | (b->count == 16 ? 16u : 0);
+        case 0x74: return 0;
+        case 0x78: return b->count;
+        case 0x7c: return b->sda_hold;
+        case 0x80: return b->abort_source;
+        case 0x88: return b->dma_cr;
+        case 0x8c: if (sim_is_rp2350(s)) return b->dma_tdlr; break;
+        case 0x90: if (sim_is_rp2350(s)) return b->dma_rdlr; break;
+        case 0xa0: return b->fs_spklen;
+        default: break;
+        }
+    *available = false; return 0;
+}
+
+bool sim_i2c_write(sim_t *s, unsigned index, uint32_t off, uint32_t value, unsigned alias) {
+        i2c_t *b = &s->i2c[index];
+        switch (off) {
+        case 0:
+            value = atomic_value(b->con, value, alias);
+            if ((value & ~0x167u) || !(value & 1) || ((value >> 1) & 3) == 0 || ((value >> 1) & 3) == 3) break;
+            b->con = value; return true;
+        case 4:
+            value = atomic_value(b->tar, value, alias);
+            if (value > 127) break;
+            b->tar = value; return true;
+        case 0x10:
+            if (!b->enabled || (value & ~0x7ffu) || s->request_pending) break;
+            s->request = (sim_device_request_t){++s->request_id, s->now, 0, index, b->tar,
+                                               value & 255, (value >> 8) & 7};
+            s->request_pending = 1; return true;
+        case 0x14: case 0x18: case 0x1c: case 0x20:
+            b->timings[(off - 0x14) / 4] = atomic_value(b->timings[(off - 0x14) / 4], value, alias) & 0xffff; return true;
+        case 0x30:
+            if (value & ~(sim_is_rp2350(s) ? 0xfffu : 0x254u)) break;
+            b->mask = atomic_value(b->mask, value, alias); return true;
+        case 0x38: b->rx_tl = value & 15; return true;
+        case 0x3c: b->tx_tl = value & 15; return true;
+        case 0x6c:
+            value = atomic_value(b->enabled, value, alias);
+            if (value > 1) break;
+            b->enabled = value; return true;
+        case 0x7c: b->sda_hold = atomic_value(b->sda_hold, value, alias) & 0xffffffu; return true;
+        case 0x88: b->dma_cr = atomic_value(b->dma_cr, value, alias) & 3; return true;
+        case 0x8c: if (sim_is_rp2350(s)) { b->dma_tdlr = atomic_value(b->dma_tdlr, value, alias) & 15; return true; } break;
+        case 0x90: if (sim_is_rp2350(s)) { b->dma_rdlr = atomic_value(b->dma_rdlr, value, alias) & 15; return true; } break;
+        case 0xa0: b->fs_spklen = atomic_value(b->fs_spklen, value, alias) & 255; return true;
+        default: break;
+        }
+    return false;
+}
+
+uint32_t sim_spi_read(sim_t *s, unsigned index, uint32_t off, bool peek, bool *available) {
+    *available = true;
+    if (sim_is_rp2350(s) && off >= 0xfe0 && off <= 0xffc && !(off & 3)) {
+        static const uint8_t ids[8] = {0x22,0x10,0x34,0,0x0d,0xf0,5,0xb1};
+        return ids[(off - 0xfe0) / 4];
+    }
+        spi_t *b = &s->spi[index];
+        switch (off) {
+        case 0: return b->cr0;
+        case 4: return b->cr1;
+        case 8: {
+            uint32_t value = b->count ? b->rx[b->head] : 0;
+            if (b->count && !peek) { b->head = (b->head + 1) % 8; b->count--; }
+            return value;
+        }
+        case 0x0c: return 3u | (b->count ? 4u : 0) | (b->count == 8 ? 8u : 0) |
+            (sim_is_rp2350(s) && s->request_pending && s->request.bus == 1 && s->request.controller == index ? 16u : 0);
+        case 0x10: return b->cpsr;
+        case 0x14: return b->mask;
+        case 0x18: return sim_spi_irq(s, index);
+        case 0x1c: return sim_spi_irq(s, index) & b->mask;
+        case 0x20: return 0;
+        case 0x24: return b->dmacr;
+        default: break;
+        }
+
+    *available = false; return 0;
+}
+
+bool sim_spi_write(sim_t *s, unsigned index, uint32_t off, uint32_t value, unsigned alias) {
+        spi_t *b = &s->spi[index];
+        switch (off) {
+        case 0:
+            b->cr0 = atomic_value(b->cr0, value, alias) & 0xffff; return true;
+        case 4:
+            value = atomic_value(b->cr1, value, alias);
+            if (value & ~(sim_is_rp2350(s) ? 3u : 2u)) {
+                if (sim_is_rp2350(s)) { sim_fail(s, "RP2350 SPI slave/output-disable mode is unsupported"); return true; }
+                break;
+            }
+            b->cr1 = value; return true;
+        case 8:
+            if (!(b->cr1 & 2) || s->request_pending) break;
+            if ((b->cr0 & 0x3f) != 7) { sim_fail(s, "SPI supports 8-bit Motorola frames only"); return true; }
+            if (sim_is_rp2350(s) && (b->cpsr < 2 || b->cpsr > 254 || (b->cpsr & 1))) {
+                sim_fail(s, "RP2350 SPI transfer requires a valid even prescaler"); return true;
+            }
+            if (sim_is_rp2350(s) && (b->cr1 & 1)) {
+                spi_receive(s, index, (uint8_t)value);
+                sim_emit(s, 5, index, (value & 255) * 257u | (1u << 24));
+                return true;
+            }
+            s->request = (sim_device_request_t){++s->request_id, s->now, 1, index, 0, value & 255, 0};
+            s->request_pending = 1; return true;
+        case 0x10:
+            value = atomic_value(b->cpsr, value, alias);
+            if (value < 2 || value > 254 || (value & 1)) break;
+            b->cpsr = value; return true;
+        case 0x14:
+            value = atomic_value(b->mask, value, alias);
+            if (value & ~(sim_is_rp2350(s) ? 13u : 12u)) {
+                if (sim_is_rp2350(s)) { sim_fail(s, "RP2350 SPI receive-timeout interrupts are not implemented"); return true; }
+                break;
+            }
+            b->mask = value; return true;
+        case 0x20:
+            if (sim_is_rp2350(s)) b->raw &= ~(value & 1u);
+            return true;
+        case 0x24: b->dmacr = atomic_value(b->dmacr, value, alias) & 3; return true;
+        default: break;
+        }
+
+    return false;
+}
+
 void sim_peripherals_advance(sim_t *s, uint64_t cycles) {
     uint32_t output = 0;
     for (unsigned i = 0; i < 8; i++) {
@@ -120,53 +282,9 @@ uint32_t sim_peripherals_read(sim_t *s, uint32_t a, bool peek, bool *available) 
         default: break;
         }
     } else if (base == 0x40044000u || base == 0x40048000u) {
-        i2c_t *b = &s->i2c[base == 0x40048000u];
-        switch (off) {
-        case 0x00: return b->con;
-        case 0x04: return b->tar;
-        case 0x10: {
-            uint32_t value = b->count ? b->rx[b->head] : 0;
-            if (b->count && !peek) { b->head = (b->head + 1) % 16; b->count--; }
-            return value;
-        }
-        case 0x14: case 0x18: case 0x1c: case 0x20: return b->timings[(off - 0x14) / 4];
-        case 0x2c: return i2c_raw(b) & b->mask;
-        case 0x30: return b->mask;
-        case 0x34: return i2c_raw(b);
-        case 0x38: return b->rx_tl;
-        case 0x3c: return b->tx_tl;
-        case 0x40: { uint32_t v = i2c_raw(b); if (!peek) { b->raw = 0; b->abort_source = 0; } return !!v; }
-        case 0x54: { uint32_t v = b->raw & 0x40; if (!peek) { b->raw &= ~0x40u; b->abort_source = 0; } return !!v; }
-        case 0x60: { uint32_t v = b->raw & 0x200; if (!peek) b->raw &= ~0x200u; return !!v; }
-        case 0x6c: case 0x9c: return b->enabled;
-        case 0x70: return 6u | (b->count ? 8u : 0) | (b->count == 16 ? 16u : 0);
-        case 0x74: return 0;
-        case 0x78: return b->count;
-        case 0x7c: return b->sda_hold;
-        case 0x80: return b->abort_source;
-        case 0x88: return b->dma_cr;
-        case 0xa0: return b->fs_spklen;
-        default: break;
-        }
+        return sim_i2c_read(s, base == 0x40048000u, off, peek, available);
     } else if (base == 0x4003c000u || base == 0x40040000u) {
-        spi_t *b = &s->spi[base == 0x40040000u];
-        switch (off) {
-        case 0: return b->cr0;
-        case 4: return b->cr1;
-        case 8: {
-            uint32_t value = b->count ? b->rx[b->head] : 0;
-            if (b->count && !peek) { b->head = (b->head + 1) % 8; b->count--; }
-            return value;
-        }
-        case 0x0c: return 3u | (b->count ? 4u : 0) | (b->count == 8 ? 8u : 0);
-        case 0x10: return b->cpsr;
-        case 0x14: return b->mask;
-        case 0x18: return spi_raw(b);
-        case 0x1c: return spi_raw(b) & b->mask;
-        case 0x20: return 0;
-        case 0x24: return b->dmacr;
-        default: break;
-        }
+        return sim_spi_read(s, base == 0x40040000u, off, peek, available);
 
     }
     *available = false;
@@ -250,65 +368,9 @@ bool sim_peripherals_write(sim_t *s, uint32_t a, uint32_t value) {
         default: break;
         }
     } else if (base == 0x40044000u || base == 0x40048000u) {
-        unsigned index = base == 0x40048000u;
-        i2c_t *b = &s->i2c[index];
-        switch (off) {
-        case 0:
-            value = atomic_value(b->con, value, alias);
-            if ((value & ~0x167u) || !(value & 1) || ((value >> 1) & 3) == 0 || ((value >> 1) & 3) == 3) break;
-            b->con = value; return true;
-        case 4:
-            value = atomic_value(b->tar, value, alias);
-            if (value > 127) break;
-            b->tar = value; return true;
-        case 0x10:
-            if (!b->enabled || (value & ~0x7ffu) || s->request_pending) break;
-            s->request = (sim_device_request_t){++s->request_id, s->now, 0, index, b->tar,
-                                               value & 255, (value >> 8) & 7};
-            s->request_pending = 1; return true;
-        case 0x14: case 0x18: case 0x1c: case 0x20:
-            b->timings[(off - 0x14) / 4] = atomic_value(b->timings[(off - 0x14) / 4], value, alias) & 0xffff; return true;
-        case 0x30:
-            if (value & ~0x254u) break;
-            b->mask = atomic_value(b->mask, value, alias); return true;
-        case 0x38: b->rx_tl = value & 15; return true;
-        case 0x3c: b->tx_tl = value & 15; return true;
-        case 0x6c:
-            value = atomic_value(b->enabled, value, alias);
-            if (value > 1) break;
-            b->enabled = value; return true;
-        case 0x7c: b->sda_hold = atomic_value(b->sda_hold, value, alias) & 0xffffffu; return true;
-        case 0x88: b->dma_cr = atomic_value(b->dma_cr, value, alias) & 3; return true;
-        case 0xa0: b->fs_spklen = atomic_value(b->fs_spklen, value, alias) & 255; return true;
-        default: break;
-        }
+        return sim_i2c_write(s, base == 0x40048000u, off, value, alias);
     } else if (base == 0x4003c000u || base == 0x40040000u) {
-        unsigned index = base == 0x40040000u;
-        spi_t *b = &s->spi[index];
-        switch (off) {
-        case 0:
-            b->cr0 = atomic_value(b->cr0, value, alias) & 0xffff; return true;
-        case 4:
-            value = atomic_value(b->cr1, value, alias);
-            if (value & ~2u) break;
-            b->cr1 = value; return true;
-        case 8:
-            if (!(b->cr1 & 2) || s->request_pending) break;
-            if ((b->cr0 & 0x3f) != 7) { sim_fail(s, "SPI supports 8-bit Motorola frames only"); return true; }
-            s->request = (sim_device_request_t){++s->request_id, s->now, 1, index, 0, value & 255, 0};
-            s->request_pending = 1; return true;
-        case 0x10:
-            value = atomic_value(b->cpsr, value, alias);
-            if (value < 2 || value > 254 || (value & 1)) break;
-            b->cpsr = value; return true;
-        case 0x14:
-            value = atomic_value(b->mask, value, alias);
-            if (value & ~12u) break;
-            b->mask = value; return true;
-        case 0x20: return true;
-        case 0x24: b->dmacr = atomic_value(b->dmacr, value, alias) & 3; return true;
-        default: break;
-        }
+        return sim_spi_write(s, base == 0x40040000u, off, value, alias);
 
     }
     return false;
@@ -421,10 +483,9 @@ int sim_complete_device_request(sim_t *s, uint64_t id, uint32_t value, int ack) 
         }
         if (s->request.flags & 2) b->raw |= 0x200;
     } else {
-        spi_t *b = &s->spi[index];
         if (!ack) return sim_fail(s, "SPI transfer has no selected external device");
-        if (b->count == 8) return sim_fail(s, "SPI RX FIFO overflow");
-        b->rx[(b->head + b->count++) % 8] = (uint8_t)value;
+        spi_receive(s, index, (uint8_t)value);
+        if (s->reason == SIM_FAULT) return -1;
     }
     sim_emit(s, s->request.bus ? 5 : 4, index, s->request.value | (value << 8) |
          (s->request.flags << 16) | (ack ? 1u << 24 : 0));

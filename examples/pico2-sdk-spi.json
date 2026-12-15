@@ -1,0 +1,41 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Pico 2 SPI loopback",
+  "builtin": "",
+  "source_text": "/* Pico 2 SPI loopback: GP16 RX, GP17 software CS, GP18 SCK, GP19 TX. */\n#include \"pico/stdlib.h\"\n#include \"hardware/spi.h\"\n#define SPI_PORT spi0\n#define PIN_RX 16\n#define PIN_CS 17\n#define PIN_SCK 18\n#define PIN_TX 19\nvolatile uint8_t received[4][16], read_values[4][16];\nvolatile int counts[4][3];\nvolatile uint32_t status[4];\nint main(void) {\n    spi_init(SPI_PORT, 1000000);\n    gpio_set_function(PIN_RX, GPIO_FUNC_SPI);\n    gpio_set_function(PIN_SCK, GPIO_FUNC_SPI);\n    gpio_set_function(PIN_TX, GPIO_FUNC_SPI);\n    gpio_init(PIN_CS); gpio_set_dir(PIN_CS, GPIO_OUT); gpio_put(PIN_CS, 1);\n    gpio_set_input_enabled(PIN_CS, false);\n    gpio_set_input_enabled(PIN_SCK, false);\n    gpio_set_input_enabled(PIN_TX, false);\n    uint8_t tx[16];\n    for (unsigned i = 0; i < 16; i++) tx[i] = 0xa0+i;\n    for (unsigned mode = 0; mode < 4; mode++) {\n        spi_set_format(SPI_PORT, 8, (mode >> 1) & 1, mode & 1, SPI_MSB_FIRST);\n        gpio_put(PIN_CS, 0);\n        counts[mode][0] = spi_write_blocking(SPI_PORT, tx, 16);\n        counts[mode][1] = spi_write_read_blocking(SPI_PORT, tx, (uint8_t *)received[mode], 16);\n        counts[mode][2] = spi_read_blocking(SPI_PORT, 0x3c, (uint8_t *)read_values[mode], 16);\n        gpio_put(PIN_CS, 1);\n        status[mode] = spi_get_hw(SPI_PORT)->ris;\n    }\n    __breakpoint();\n    for (;;) __asm volatile(\"wfi\");\n}\n",
+  "clock_hz": 1000000,
+  "startup": "sdk",
+  "firmware": "",
+  "source": "",
+  "linker": "",
+  "bootrom": "",
+  "components": [
+    {
+      "id": "loopback",
+      "kind": "spi_loopback",
+      "x": 600,
+      "y": 200,
+      "label": "SPI byte echo"
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP16",
+      "loopback:miso"
+    ],
+    [
+      "pico:GP17",
+      "loopback:cs"
+    ],
+    [
+      "pico:GP18",
+      "loopback:sck"
+    ],
+    [
+      "pico:GP19",
+      "loopback:mosi"
+    ]
+  ]
+}

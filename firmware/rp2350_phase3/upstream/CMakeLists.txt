@@ -1,0 +1,11 @@
+# Test harness around unmodified example subdirectories; see provenance.json.
+cmake_minimum_required(VERSION 3.25)
+include("${PICO_SDK_PATH}/external/pico_sdk_import.cmake")
+project(picoworkbench_upstream_acceptance C CXX ASM)
+pico_sdk_init()
+function(example_auto_set_url target)
+    pico_set_program_url(${target} "https://github.com/raspberrypi/pico-examples/tree/sdk-2.2.0")
+endfunction()
+add_subdirectory(blink)
+add_subdirectory(hello_world/serial)
+add_subdirectory(dcp/hello_dcp)

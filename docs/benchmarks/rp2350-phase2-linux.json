@@ -1,0 +1,251 @@
+{
+  "backend": {
+    "archive_binary_sha256": "589bbe516ebcf19fcd5bb75fd9f67e6f0a1df7d54b4ee89d7339be4789e052dd",
+    "identity": "unicorn-2.1.4:ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4:mclass-82f97f3e103b5961ceaa98c824515bf05ad5a285603bd5bcd1c3553b2621a952",
+    "linkage": "private static Arm-only, hidden symbols, no libunicorn DT_NEEDED; coexistence tested after stock Unicorn RTLD_GLOBAL",
+    "patch_sha256": "82f97f3e103b5961ceaa98c824515bf05ad5a285603bd5bcd1c3553b2621a952",
+    "source_sha256": "ea8863f095a0136388694e5a6063afd9bb7650e30243dd6251af59c5ce5601f4"
+  },
+  "date": "2026-12-13",
+  "environment": {
+    "arm_compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+    "machine": "x86_64",
+    "os": "Linux",
+    "python": "3.14.8",
+    "qt": "offscreen; theme cleared or basic; Fusion style; RP2040_CODE_ASSIST=0"
+  },
+  "limitations": [
+    "Single Secure privileged core0 only",
+    "Eager FP only; lazy FP/security transitions rejected",
+    "Derived exception-stacking overflow recovery stops explicitly",
+    "No SDK/ROM/UF2/MicroPython/core1/PIO/DMA/PWM/ADC/I2C/SPI execution on Pico2",
+    "Functional timing, fixed configured instruction clock; no physical Pico2 comparison"
+  ],
+  "milestone": "rp2350-arm-phase2",
+  "native_contract": {
+    "asan_options": "detect_leaks=0",
+    "asan_ubsan_failed": 0,
+    "asan_ubsan_passed": 1,
+    "cmake_failed": 0,
+    "cmake_passed": 1,
+    "limitation": "LeakSanitizer cannot operate under sandbox ptrace; leak checking is not claimed"
+  },
+  "package": {
+    "cli_source_sha256": "a9a13643811e397bf7384d95520e9381dab7b4c78fcc275d1b3bc6285f020612",
+    "native_source_sha256": {
+      "engine/src/m33.c": "c03f5031bc9612cb6abc61735a0c48e0f60ceb4a696a76e7d21a594b1b2af330",
+      "engine/src/rp2350.c": "7d9d8aaa44baa090d562217ee783e0fc9f838d79ce45d395db3b4edf56532dd9"
+    },
+    "offline_source_to_wheel": "passed with PICOWORKBENCH_OFFLINE=1 and pinned source archive",
+    "outside_checkout_smoke": "Pico blink; Pico2 target-built starter twice through 800ms with reset, exactly three UART timer ticks per run and GP25 high; CLI build/run --board pico2; offscreen GUI; private symbol/linkage checks",
+    "sdist_sha256": "5f364796dd8c3e5db7273b9833235f27c79a1e90fb26905f15a526109acdc1aa",
+    "snapshot_timing": "Built after final CPU/hardware/CLI runtime freeze, before documentation/evidence-only edits",
+    "source_members": 341,
+    "wheel": "rp2040_sim-0.1.0-cp314-cp314-linux_x86_64.whl",
+    "wheel_members": 87,
+    "wheel_sha256": "f61bdaa8fedcf81c6dc7ea7fb1d258d5c0c1d4f15310f314da202b617ad91000"
+  },
+  "runtime_scope": "RP2350A A4, core0 Arm Secure privileged direct ELF; RP2040 retained; RISC-V excluded",
+  "schema": 1,
+  "source_sha256": {
+    "CMakeLists.txt": "e4e6272d86dba595eed352b759fd3c34c2d0185a64b5138a0ee2aa1bf5323143",
+    "MANIFEST.in": "698215fbe78fbda62e6b3214d2fb201ee2c02f5e481b91457fca58b663f50a99",
+    "README.md": "5862bdd2945ecaa081dac11252e06f0507a23074a0985fe9e53058e30c308c04",
+    "THIRD_PARTY_NOTICES.md": "426df64ac66eb564f6007099177c7c0d75d2f66531f5f7b201665000120d0815",
+    "bindings/backend.py": "56a7d3c9fddb529d6e5883273aa4862693a93ded842fe0f56f1792970547cc11",
+    "bindings/build.py": "1a2ce546da6928033beae07dbb043f62378af6e2ee59848fc2449429753079c1",
+    "bindings/unicorn/fp_permission.c": "aaab741949e4525bdfa13c121584203cc8f843467e19413240cc9e9063f80ecd",
+    "bindings/unicorn/mclass_state.c": "f4a581b157f3999fdb0a80353fc1573ae8b18c16ae5ee24d388709c729905248",
+    "engine/include/mclass_backend.h": "995a3d5bdcc338f881e86a2bd16e86b7bd35b8364fd301f3f12d429e335b0808",
+    "engine/include/rp2040_sim.h": "483b73f79da70b5a49886098752163c4ca8baa301125afd2b9b5e5e49cc56bdd",
+    "engine/src/backend.c": "6e9c10a06498e923c7c49819b2670b689dccfd3f2f83bd8745b8ce9891168f68",
+    "engine/src/bootrom.c": "bf6f1cb840287a0231a852d8f4ac7b214b84a853adaab30c5070dab46115ede6",
+    "engine/src/bus.c": "6cd73be061eed3e59fe49946b302458c0105b637c44b890cba89779d9a75d96e",
+    "engine/src/cpu.c": "4cf5b9f3681a6959b93c96f186398a43eec52a824b191cbcfd83e64f9df07dc6",
+    "engine/src/dma.c": "0726c0fa2c9a64516ecf88380e52f373c752bf045e141d7dc6f291d14debd4e8",
+    "engine/src/flash.c": "ce99315574b44f89bf481998e64f84aea6b1261bcc6b2d4992dfc7a6a1a6e89d",
+    "engine/src/gpio.c": "c7ef74db17766b99305534603e12a3b4315eeb82d04c194e3325221e201e857f",
+    "engine/src/image.c": "9055e4810d8c3130522cf37a00fd31cd40a62f7bf4ee86de83c9be5567ffe2b1",
+    "engine/src/m33.c": "c03f5031bc9612cb6abc61735a0c48e0f60ceb4a696a76e7d21a594b1b2af330",
+    "engine/src/m33.h": "e1987547633c222a598bdf4834b709fb32a3c73e0c1c661ebf4c47102bbc2ea1",
+    "engine/src/multicore.c": "7d49db1f19ffaeb34a2dc209988394fe21594f1652b68d19b833294f1bd7c8db",
+    "engine/src/peripherals.c": "7518f8abb61f08c6fe9a89b2c6dcf10f4d8d27d6f6dffdde2a8ebb623cf365a7",
+    "engine/src/pio.c": "622db074def39981be215da8668b705abb0627d4f2bbdb2cfd17d46842389256",
+    "engine/src/rp2350.c": "7d9d8aaa44baa090d562217ee783e0fc9f838d79ce45d395db3b4edf56532dd9",
+    "engine/src/rp2350.h": "e78eea9a5db292662fcf8902d8e05db769b364668ddaf5caea04c150904c162e",
+    "engine/src/rtc.c": "8df0af744d6b904d7d1176cb91f606ec53307ace6661bd6dd0bfc5735db9bb4d",
+    "engine/src/scheduler.c": "18c4b7ef974427e52541e9637ee47c53b7cf4e5426dbb09bc14ff21eab1d862e",
+    "engine/src/sim.c": "272a1ae21045b09f01b3b08ca39437674b217e0708a3515a52ede565b818d6e6",
+    "engine/src/sim_internal.h": "84a1f52e81ffa9641c4f223399987960d884a92496f1491dc4529e229fe6dc77",
+    "engine/src/system.c": "49f069c935d717dd36241a9821f92792b2e1b34d9e09cf14eeba1deaddd7a44d",
+    "engine/src/target.c": "8a14f9575c753ad36f1136a9571e4fed9f8c8760083a3ed8a7185e8a0349faa1",
+    "engine/tests/test_engine.c": "17ddaacbb475cc1be20f29e3e7a4977a568c12116ebf6c1291482a28eb553b7a",
+    "examples/pico2.json": "29ec07fc226363a3f3d027761082c01aa8dc6d82994f1fb099e98456127f0a8a",
+    "firmware/rp2350_phase2/cpu.ld": "b646f1f33f075f3bad6042d80b44b4219c393f675c0126cee028d1a4a6a78c0a",
+    "firmware/rp2350_phase2/hardware.c": "8153739cca3bc2518f6ff65cb3816a65b7831fe212a70deee772b88d6ec64e78",
+    "pyproject.toml": "83e0eb00a83c51d0fda0c06f3957a29657a869b5d8736c65bc58eb174cba9420",
+    "python/rp2040_sim/assets/pico2_starter.c": "5aa1b098ebc8487342913f13f83fc589fd076d2c78dfb678728b8ae34b932381",
+    "python/rp2040_sim/build.py": "b22825b15b19aef4df39e1cee18e9e4391309b75d1efd9293edeba4fa4531f9c",
+    "python/rp2040_sim/cli.py": "a9a13643811e397bf7384d95520e9381dab7b4c78fcc275d1b3bc6285f020612",
+    "python/rp2040_sim/controller.py": "23bbf2b8ee17e6ab74e033b81882c67563e1a395a670556ecb6c9af6a87b20bf",
+    "python/rp2040_sim/engine.py": "407ebd148472535e05bd3bbb6a7b8444a9bff49213dac11eff3d285ec8f1b839",
+    "python/rp2040_sim/gui/app.py": "675f6a1e543d798e0eb2b18190bd8e518b6f13c3d5a89db0310ab6e9c01095b9",
+    "python/rp2040_sim/gui/assistance.py": "315220362e5f005f40c970d84bf3e8572d4a035d2958db69dfefd03ef8dfec5a",
+    "python/rp2040_sim/gui/cores.py": "1774576bb146796d58234b7cb9619990cd743fd4c289acbfe3b6e660d057a652",
+    "python/rp2040_sim/gui/help_content.py": "3f42cc010e44cca111d40975f1635576b84b8a0fb1738d2441b4d75d5d5b9cd6",
+    "python/rp2040_sim/gui/pio.py": "74622e8daf5a027511c8c83c67e0b920789750c5de3735600ddf96ef28fd7754",
+    "python/rp2040_sim/gui/sdk.py": "50f6a9c7253b9d0f3e657fdebff0296a350997cd5320866cb3e5a8cb12037010",
+    "python/rp2040_sim/gui/targets.py": "215faadb276d9b2444432540a1ce852cf6a7b0aa4fc4c4f0bc0ab515a738c7d9",
+    "python/rp2040_sim/gui/worker.py": "9260cd9ec4a15593374ffee1941e2a187dd569ed524c07b6feda20853af57ef2",
+    "python/rp2040_sim/gui/workflow.py": "599791d38108e1a224aefcd4f025d2f04b47526fd3e5d6890849fcd21a89bdff",
+    "python/rp2040_sim/gui/workspace.py": "6ad669d441a0d99c8c48a64e90137c1f777de0fbcbb55f7efe50f3d86268a36e",
+    "python/rp2040_sim/sdk_tools.py": "dd0ce2ad386cc71b386d7221ec2cd4d799f8faee6465776a9d2c6e45c825340a",
+    "python/rp2040_sim/targets.py": "50d5da0d27c72001842c697700ba96d76e1bc7cdf03a9279fb4a6fed35f303c8",
+    "tests/test_backend_private.py": "b58ad3d77dcecd6f5939443b8d71742303fa8c168f16965e1c38ed2a2b644fee",
+    "tests/test_rp2350_cpu.py": "3c8c68f08e0bbca117c9ff116128a8e108f96b6abce34ddaee29e547c2156512",
+    "tests/test_rp2350_hardware.py": "e25a8828bda135d325d8154044e972656ab3637e544c366349cff43223663774",
+    "tests/test_rp2350_preview.py": "cb3e1d9a32240c9e82220c2f2dd9219fbad5ab4079771e0ddee3482e589dfa74",
+    "tests/test_rp2350_probe_backend.py": "6e6ae55ab9d3e5df943160dbcdfed155a644ed6d9884bb307684414295b72d85",
+    "tests/test_rp2350_probe_cpu.py": "46fd5b7835f3524c190dea02c186988b3936effc8a3e3b9ad8345718e57dd360",
+    "tests/test_rp2350_probe_exceptions.py": "9344664a057512ff897412391cf7f2783b9ca63e05d398259aeacefff54e3ed9",
+    "tests/test_rp2350_probe_runner.py": "b5355965ed44c89b86037793723610df8afd465fd337d19b4c4d5f45e8f2d454",
+    "tests/test_rp2350_probe_sdk.py": "49d278dd06871c162c2e7842d2f41a1c3be455214084b6805e52d61bda03afd0",
+    "tests/test_target_builds.py": "86eb3cb46407add52707d7d84f579bd54476506e39d0755fcde0046f074b0557",
+    "tests/test_target_engine.py": "1aa1b013b6f2f7d2396157c0aa99a78051ef7b2f0273ad332f6b6c74d7d06d11",
+    "tests/test_target_projects.py": "9e51f6e75265805ae27c831df3cd589a8ebfdf401075b76392aa8b4526ee0a01",
+    "tests/test_target_sessions.py": "5a4a1d72a03d1779f518e7ae021bb5d50873179fef71e10ece375edc5afaf5b3",
+    "tests/test_target_views.py": "bdd0b3aad35762a5840c2af2304394efad4b080c0a965b80d5f1967bbb4d506d"
+  },
+  "suite": {
+    "batches": [
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_engine.py tests/test_interrupts.py tests/test_multicore.py tests/test_dma.py tests/test_pio.py tests/test_pwm_adc.py tests/test_rtc.py tests/test_devices.py tests/test_controller.py",
+        "failed": 0,
+        "files": [
+          "tests/test_engine.py",
+          "tests/test_interrupts.py",
+          "tests/test_multicore.py",
+          "tests/test_dma.py",
+          "tests/test_pio.py",
+          "tests/test_pwm_adc.py",
+          "tests/test_rtc.py",
+          "tests/test_devices.py",
+          "tests/test_controller.py"
+        ],
+        "name": "engine",
+        "passed": 204,
+        "skipped": 0
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_rp2350_preview.py tests/test_target_sessions.py tests/test_target_views.py tests/test_target_loads.py tests/test_target_projects.py",
+        "failed": 0,
+        "files": [
+          "tests/test_rp2350_preview.py",
+          "tests/test_target_sessions.py",
+          "tests/test_target_views.py",
+          "tests/test_target_loads.py",
+          "tests/test_target_projects.py"
+        ],
+        "name": "targets_and_preview",
+        "passed": 122,
+        "skipped": 0
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_boot.py tests/test_build.py tests/test_micropython.py tests/test_runtime_tools.py tests/test_sdk.py tests/test_sdk_install.py tests/test_sdk_projects.py tests/test_rp2350_probe_cpu.py tests/test_rp2350_probe_exceptions.py tests/test_rp2350_probe_runner.py tests/test_rp2350_probe_sdk.py tests/test_rp2350_probe_backend.py",
+        "failed": 0,
+        "files": [
+          "tests/test_boot.py",
+          "tests/test_build.py",
+          "tests/test_micropython.py",
+          "tests/test_runtime_tools.py",
+          "tests/test_sdk.py",
+          "tests/test_sdk_install.py",
+          "tests/test_sdk_projects.py",
+          "tests/test_rp2350_probe_cpu.py",
+          "tests/test_rp2350_probe_exceptions.py",
+          "tests/test_rp2350_probe_runner.py",
+          "tests/test_rp2350_probe_sdk.py",
+          "tests/test_rp2350_probe_backend.py"
+        ],
+        "name": "boot_sdk_and_feasibility",
+        "passed": 178,
+        "skipped": 16
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_gui.py tests/test_panels.py tests/test_phase2.py tests/test_playback.py tests/test_project.py tests/test_runtime_gui.py tests/test_runtime_help.py tests/test_sdk_gui.py tests/test_setup_context_help.py tests/test_startup_gui.py tests/test_workbench.py tests/test_workspace_views.py",
+        "failed": 0,
+        "files": [
+          "tests/test_gui.py",
+          "tests/test_panels.py",
+          "tests/test_phase2.py",
+          "tests/test_playback.py",
+          "tests/test_project.py",
+          "tests/test_runtime_gui.py",
+          "tests/test_runtime_help.py",
+          "tests/test_sdk_gui.py",
+          "tests/test_setup_context_help.py",
+          "tests/test_startup_gui.py",
+          "tests/test_workbench.py",
+          "tests/test_workspace_views.py"
+        ],
+        "name": "desktop",
+        "passed": 114,
+        "skipped": 4
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_context_help.py tests/test_editor.py",
+        "failed": 0,
+        "files": [
+          "tests/test_context_help.py",
+          "tests/test_editor.py"
+        ],
+        "name": "help_and_editor",
+        "passed": 34,
+        "skipped": 3
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_backend_private.py tests/test_target_engine.py tests/test_target_builds.py",
+        "failed": 0,
+        "files": [
+          "tests/test_backend_private.py",
+          "tests/test_target_engine.py",
+          "tests/test_target_builds.py"
+        ],
+        "name": "backend_and_build_identity",
+        "passed": 65,
+        "skipped": 0
+      },
+      {
+        "command": ".venv/bin/python -m pytest -q tests/test_rp2350_cpu.py tests/test_rp2350_hardware.py",
+        "failed": 0,
+        "files": [
+          "tests/test_rp2350_cpu.py",
+          "tests/test_rp2350_hardware.py"
+        ],
+        "name": "m33_cpu_and_hardware",
+        "passed": 70,
+        "skipped": 0
+      }
+    ],
+    "collected": 810,
+    "failed": 0,
+    "method": "Disjoint file batches. Build and startup GUI files rerun successfully after restoring the hash-verified SDK prerequisite; outcomes above reflect those file reruns. A long combined GUI run was interrupted and replaced by the listed smaller batches.",
+    "passed": 787,
+    "skip_categories": [
+      "Opt-in real language-server acceptance",
+      "Opt-in imported SDK project acceptance",
+      "SDK-source/prerequisite-dependent Phase0 probes and SDK GUI checks"
+    ],
+    "skipped": 23,
+    "supplementary_prerequisite_run": {
+      "files": [
+        "tests/test_startup_gui.py",
+        "tests/test_build.py",
+        "tests/test_target_builds.py"
+      ],
+      "passed": 21,
+      "sdk_source_sha256": "dbd8db79015aced4ef35cbaa88051b0d451775010d20202e1c7d2bee69c25b35",
+      "skipped": 0
+    }
+  }
+}
