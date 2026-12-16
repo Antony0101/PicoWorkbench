@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128">
+<!-- Installed by PicoWorkbench tools/install_desktop.py -->
+<rect x="8" y="8" width="112" height="112" rx="18" fill="#172c38"/>
+<g stroke="#73dfbc" stroke-width="6">
+<path d="M32 44H18m14 20H18m14 20H18m78-40h14M96 64h14M96 84h14M44 32V18m20 14V18m20 14V18M44 96v14m20-14v14m20-14v14"/>
+<rect x="32" y="32" width="64" height="64" rx="6" fill="#234956"/>
+</g>
+<path d="M52 83V46h15c18 0 18 24 0 24H52m0-17h14c8 0 8 10 0 10H52" fill="none" stroke="#e5fff4" stroke-width="6"/>
+</svg>

@@ -566,12 +566,12 @@ class Workflow:
 
     def open_project_path(self, path):
         try:
-            project = Project.load(path)
+            project = Project.open_location(path)
             if project.folder_project and project.source:
                 text = project.resolve(project.source).read_text()
             else:
                 text = project.source_text if project.source_text is not None else project.resolve(project.source).read_text() if project.source and project.resolve(project.source).is_file() else '' if project.sdk_project else demo.source(project.builtin, target=project.target)
-            self.replace_document(project, text)
+            self.replace_document(project, text, mark_dirty=not project.path.exists())
         except (OSError, ValueError) as error:
             self.error(str(error))
 

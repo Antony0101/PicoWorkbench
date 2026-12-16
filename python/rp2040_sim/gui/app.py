@@ -5,7 +5,7 @@ import re
 import sys
 
 from PySide6.QtCore import QObject, QThread, QTimer, Qt, Signal, Slot, QSize
-from PySide6.QtGui import QAction, QColor, QFont, QPainter
+from PySide6.QtGui import QAction, QColor, QFont, QPainter, QIcon
 from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
@@ -138,7 +138,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.setWindowTitle("RP2040 Lab")
         self.resize(1280, 760)
         self.settings = settings
-        self.project = Project.load(project_path) if project_path else Project.demo()
+        self.project = Project.open_location(project_path) if project_path else Project.demo()
         self.running = False
         self.playback_speed = 1.0
         self.state = None
@@ -179,7 +179,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             initial = self.source_path.read_text() if self.source_path and self.source_path.is_file() else '' if self.project.sdk_project else self.project.source_text if self.project.source_text is not None else demo.source(self.project.builtin, target=self.project.target) if self.project.builtin else ''
         self.editor.setPlainText(initial)
         self.source_saved = self.source_path.read_text() if self.source_path and self.source_path.is_file() else self.editor.toPlainText()
-        self.saved_document = fingerprint(self.project, self.editor.toPlainText())
+        self.saved_document = (None if project_path and not self.project.path.exists() else
+                               fingerprint(self.project, self.editor.toPlainText()))
         self._loading_document = False
         self.setup_workspace()
         self.setup_sdk()
@@ -1021,6 +1022,8 @@ def launch(project_path=None, screenshot=None):
         _configure_wslg_display()
     app = QApplication.instance() or QApplication(sys.argv[:1])
     app.setApplicationName("RP2040 Lab")
+    app.setDesktopFileName('picoworkbench')
+    app.setWindowIcon(QIcon(str(Path(__file__).parents[1]/'assets/picoworkbench.svg')))
     app.setStyle("Fusion")
     app.setStyleSheet(STYLE)
     preferences = None

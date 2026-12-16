@@ -6,9 +6,10 @@ import sys
 
 
 def parser():
-    p = argparse.ArgumentParser(description="RP2040 firmware simulator")
+    p = argparse.ArgumentParser(description="PicoWorkbench: open with [project-folder-or-file], or choose a command")
     commands = p.add_subparsers(dest="command")
     gui = commands.add_parser("gui", help="Open the desktop simulator (default)")
+    gui.add_argument('location', nargs='?', type=Path, help='Project folder or circuit JSON file')
     gui.add_argument("--project", type=Path)
     gui.add_argument("--screenshot", type=Path, help="Save an offscreen-capable smoke-test screenshot and exit")
     run = commands.add_parser("run", help="Run firmware headlessly")
@@ -51,11 +52,24 @@ def parser():
 
 
 def main(argv=None):
+    argv = list(sys.argv[1:] if argv is None else argv)
+    commands = {'gui', 'run', 'build', 'build-project', 'sdk'}
+    if argv and argv[0] not in commands and (not argv[0].startswith('-') or argv[0] in ('--', '--project', '--screenshot')):
+        argv.insert(0, 'gui')
     args = parser().parse_args(argv)
     try:
         if args.command in (None, "gui"):
+            location = getattr(args, 'location', None)
+            project = getattr(args, 'project', None)
+            if location is not None and project is not None:
+                raise ValueError('Use a project location or --project, not both')
+            project = location if location is not None else project
+            if project is not None:
+                project = project.expanduser().resolve()
+                if not project.exists():
+                    raise ValueError(f'Project location does not exist: {project}')
             from .gui.app import launch
-            return launch(getattr(args, "project", None), getattr(args, "screenshot", None))
+            return launch(project, getattr(args, "screenshot", None))
         if args.command == 'sdk':
             from .sdk_install import install_sdk, managed_sdk, owned_sdk, remove_sdk
             if args.operation == 'install':

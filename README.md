@@ -47,6 +47,30 @@ solver and general Arduino/CircuitPython compatibility are not implemented.
 
 ## Quick start on Linux
 
+To add this checkout to your shell and desktop launcher after installing its
+virtual environment, run:
+
+```sh
+python3 tools/install_desktop.py
+picoworkbench                 # Open the default workspace
+picoworkbench .               # Open the current project folder
+picoworkbench /path/to/project
+picoworkbench /path/to/circuit.json
+```
+
+The installer adds `~/.local/bin/picoworkbench`, a PicoWorkbench application-menu
+entry, an icon and a desktop-folder shortcut. It uses this checkout's `.venv`
+without activating it and can be rerun after moving the checkout. No system
+installation or shell configuration edit is needed when `~/.local/bin` is on PATH.
+Use `--no-desktop` to omit the desktop-folder copy, or `--python /path/to/python`
+to choose another environment with the app and GUI dependencies installed.
+
+A folder containing `circuit.json` opens that project. A folder without it opens
+a new starter project rooted there; Ctrl+S saves its files there. Existing files
+are preserved by choosing unused starter filenames. A missing location reports
+an error. With no location, startup remains unchanged. These arguments also work
+with `rp2040-sim` and `rp2040-sim gui`; existing build/run subcommands still work.
+
 You need **Python 3.10+**, a C compiler, matching Python development headers,
 CMake, Ninja and a working Linux desktop display. Python 3.12 on Linux x86-64 is the tested setup.
 No physical Pico, ARM compiler or Pico SDK is needed to run the bundled C demos.

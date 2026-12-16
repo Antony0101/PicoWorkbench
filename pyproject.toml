@@ -17,6 +17,7 @@ gui = ["PySide6-Essentials>=6.8,<7"]
 dev = ["pytest>=8,<10", "cmake>=3.25,<5"]
 
 [project.scripts]
+picoworkbench = "rp2040_sim.cli:main"
 rp2040-sim = "rp2040_sim.cli:main"
 
 [tool.setuptools.packages.find]

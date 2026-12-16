@@ -74,6 +74,15 @@ def save_folder(project, folder, source_text):
         raise ValueError('Choose an existing project folder, or create one in the folder picker.')
     saved = deepcopy(project)
     files = {}
+    new_folder = bool(project.folder_project and project.path and not project.path.exists())
+    def destination(relative):
+        if not new_folder:
+            return relative
+        original, index = relative, 2
+        while (folder / relative).exists():
+            relative = original.with_name(f'{original.stem}-{index}{original.suffix}')
+            index += 1
+        return relative
     source = project.resolve(project.source).resolve() if project.source else None
     if project.folder_project and project.path and project.path.parent != folder:
         files.update(_tree_files(project.path.parent, folder))
@@ -92,6 +101,7 @@ def save_folder(project, folder, source_text):
             relative_source = source.relative_to(project.path.parent)
         else:
             relative_source = Path(source.name if source else 'main.py' if project.builtin == 'micropython' else 'main.c')
+            relative_source = destination(relative_source)
     if relative_source is not None:
         files[relative_source] = source_text.encode('utf-8')
         saved.source = str(folder / relative_source)
@@ -127,11 +137,13 @@ def save_folder(project, folder, source_text):
             setattr(saved, key, str(folder / relative))
         elif key == 'firmware' and not project.sdk_project and (target.board == 'pico' or project.builtin == 'micropython'):
             relative = Path('firmware.uf2' if project.builtin == 'micropython' else 'firmware.elf')
+            relative = destination(relative)
             files[relative] = demo.image(project.builtin, target=target)
             saved.firmware = str(folder / relative)
         elif key == 'linker' and not project.sdk_project and project.build_mode == 'direct':
-            files[Path('direct.ld')] = starter_linker(target).encode('utf-8')
-            saved.linker = str(folder / 'direct.ld')
+            relative = destination(Path('direct.ld'))
+            files[relative] = starter_linker(target).encode('utf-8')
+            saved.linker = str(folder / relative)
     saved.folder_project = True
     if project.builtin == 'micropython' and saved.firmware:
         relative = Path(saved.firmware).relative_to(folder)

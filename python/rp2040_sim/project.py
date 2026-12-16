@@ -301,6 +301,18 @@ class Project:
             self.sdk_project.root = document['sdk_project']['root']
 
     @classmethod
+    def open_location(cls, path):
+        """Open a saved project or stage a new project in an existing folder."""
+        path = Path(path).expanduser().resolve()
+        if path.is_dir() and not (path / 'circuit.json').exists():
+            project = cls.demo()
+            project.name = path.name or 'Untitled circuit'
+            project.path = path / 'circuit.json'
+            project.folder_project = True
+            return project
+        return cls.load(path)
+
+    @classmethod
     def load(cls, path: Path):
         path = Path(path)
         if path.is_dir():
