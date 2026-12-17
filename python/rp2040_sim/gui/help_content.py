@@ -22,7 +22,7 @@ WORKSPACES = {
     'Runner': ('Running and inspecting firmware',
         'Run, pause, reset and step the loaded program while viewing the circuit and chip state. Wiring and component positions are locked here, including while paused. '
         'Buttons on the circuit remain interactive; return to Circuit to change the design.\n\n'
-        'F5 starts or resumes execution. F6 pauses both simulated cores and preserves their current state. F10 executes one machine instruction on the next runnable core. '
+        'F5 runs in Normal mode or advances one instruction in Step mode. F6 pauses both simulated cores and preserves their current state. F10 executes one machine instruction on the next runnable core. '
         'Step is not a C source-line step; sleeping cores can require virtual time to advance before an instruction runs.\n\n'
         'Choose CPU0, Memory, I/O, PIO, DMA or Cores from the inspector selector. The lower tabs contain UART, logic analysis, plotting, bus exchanges and MicroPython files. '
         'Ctrl+J toggles the lower output area.\n\n'
@@ -73,7 +73,11 @@ COMPONENTS = {
 CONTROLS = {
     'execution': ('Run, pause, step and reset',
         'These controls operate on the firmware currently loaded into the simulated chip.\n\n'
-        'Run (F5): start or resume both cores. If wiring is pending, Apply + Run applies it and restarts execution first. '
+        'Normal mode runs continuously with F5. Selecting Step mode resets the program and pauses before its first instruction. '
+        'In Step mode, F5 or F10 executes one machine instruction and pauses again. Reset starts stepping again from the beginning. '
+        'Switching to Normal keeps the current position paused until Run. ROM programs start stepping inside ROM. '
+        'This is machine-instruction stepping, including for MicroPython firmware; Python uploads and file transfers use Normal mode.\n\n'
+        'Run (F5 in Normal mode): start or resume both cores. If wiring is pending, Apply + Run applies it and restarts execution first. '
         'Changing source text alone does not rebuild it; use F7 before running edited C.\n\n'
         'Pause (F6): halt both cores while keeping registers, RAM and circuit state available for inspection.\n\n'
         'Step instruction (F10): execute one machine instruction on the next runnable core. With sleeping cores, virtual time may advance to the next wake event. '
@@ -124,11 +128,14 @@ CONTROLS = {
         'A function name needs symbol information; a source-line breakpoint with F9 additionally needs matching C source and debug metadata. '
         'Rebuild edited source before relying on source mapping.'),
     'memory': ('Memory address and inspection',
-        'Enter the address of the first byte to inspect, then choose Inspect 128 bytes. Use a 0x prefix for hexadecimal, for example 0x20000000 for the start of SRAM. '
+        'Enter the address of the first byte to inspect. The visible panel updates automatically. Use a 0x prefix for hexadecimal, for example 0x20000000 for the start of SRAM. '
         'Plain digits are parsed as decimal. The display shows bytes and their addresses; it does not edit memory.\n\n'
         'SRAM starts at 0x20000000 and mapped flash at 0x10000000 on both boards. The last SRAM byte is 0x20041FFF on Pico or 0x20081FFF on Pico 2. '
         'Boot ROM access depends on the active startup mode and loaded ROM. Unsupported or unmapped regions produce a diagnostic.\n\n'
-        'Reads are side-effect-free debug peeks: inspecting FIFO registers does not consume their data. Choose Inspect again to refresh the display, or pause first for a stable snapshot.'),
+        'The visible memory panel refreshes automatically during execution and after each step, reset or load. '
+        'Changing the address selects another live range. Detached memory panels also update. '
+        'Reads are side-effect-free debug peeks: inspecting FIFO registers does not consume their data. '
+        'Unsupported addresses show a message in the panel while execution continues. Pause for a stable snapshot.'),
     'adc': ('ADC input samples',
         'Each slider supplies a simulated 12-bit ADC sample, from 0 to 4095, for ADC0–ADC3 on GPIO26–GPIO29. '
         'ADC4 supplies the internal temperature sensor’s raw sample; it is not a temperature in degrees. '

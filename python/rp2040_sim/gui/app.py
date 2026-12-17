@@ -140,6 +140,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.settings = settings
         self.project = Project.open_location(project_path) if project_path else Project.demo()
         self.running = False
+        self.execution_mode = 'normal'
         self.playback_speed = 1.0
         self.state = None
         self.symbols = None
@@ -164,6 +165,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.device_source_saved = None
         self.files_busy = False
         self._display_frames = {}
+        self._memory_watch_key = None
         self.session_actions = []
         self._make_ui()
         if self.project.builtin == "pio_blink":
@@ -184,6 +186,8 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self._loading_document = False
         self.setup_workspace()
         self.setup_sdk()
+        from .source_sync import SourceSync
+        self.source_sync = SourceSync(self)
         self.thread = QThread(self)
         self.worker = Worker()
         self.worker.moveToThread(self.thread)
@@ -197,6 +201,10 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.worker.finished.connect(self.thread.quit, Qt.ConnectionType.DirectConnection)
         self.thread.finished.connect(self.worker.deleteLater)
         self.thread.start()
+        self.memory_refresh_timer = QTimer(self)
+        self.memory_refresh_timer.setInterval(100)
+        self.memory_refresh_timer.timeout.connect(self.refresh_memory_watch)
+        self.memory_refresh_timer.start()
         if self.plotter.uart.currentIndex():
             self.send('plot_port', port=self.plotter.uart.currentIndex())
         if project_path:
@@ -231,6 +239,11 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         file_menu.addAction(self.action('Project board…', self.change_board))
         file_menu.addAction(self.action('Open Pico SDK project…', self.open_sdk_project))
         file_menu.addAction(self.action('Save source', lambda: self.save_sdk_source() if self.project.sdk_project else self.save_source()))
+        self.reload_source_action = self.action('Reload source from disk', self.reload_source, 'Ctrl+Shift+R')
+        file_menu.addAction(self.reload_source_action)
+        self.auto_reload_source_action = self.action('Automatically reload source files', lambda: None)
+        self.auto_reload_source_action.setCheckable(True)
+        file_menu.addAction(self.auto_reload_source_action)
         file_menu.addAction(self.action('Official Pico SDK examples…', self.official_sdk_examples))
         examples_menu = None
         for title, callback, shortcut in [
@@ -294,11 +307,25 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         toolbar = QToolBar("Simulation", self)
         toolbar.setMovable(False)
         self.simulation_toolbar = toolbar
+        self.execution_mode_combo = QComboBox()
+        self.execution_mode_combo.setAccessibleName('Execution mode')
+        self.execution_mode_combo.addItem('Normal mode', 'normal')
+        self.execution_mode_combo.addItem('Step mode', 'step')
+        self.execution_mode_combo.currentIndexChanged.connect(self.change_execution_mode)
+        toolbar.addWidget(self.execution_mode_combo)
+        set_help(self.execution_mode_combo, 'Normal and Step modes',
+            'Normal mode: Run (F5) starts or resumes execution. Selecting Step mode resets the loaded program '
+            'and pauses before its first instruction. Step instruction (F10), or Step (F5), advances one machine '
+            'instruction and pauses again. Reset returns to the beginning without leaving Step mode. '
+            'Switching to Normal pauses at the current position; Run then resumes. ROM startup steps through ROM first. '
+            'Python source-line stepping is unavailable; select Normal for Python uploads and device files.')
         self.run_action = self.action("▶ Run", self.run_in_runner, "F5")
         self.pause_action = self.action("Ⅱ Pause", lambda: self.send("pause"), "F6")
         self.step_action = self.action("Step instruction", lambda: self.send("step"), "F10")
         self.step_action.setToolTip('One instruction on the next runnable core; peripherals advance. This is not source-line Step Over.')
         self.reset_action = self.action("Reset", lambda: self.send("reset"), "Ctrl+R")
+        self.normal_mode_action = self.action('Normal mode', lambda: self.execution_mode_combo.setCurrentIndex(0))
+        self.step_mode_action = self.action('Step mode · restart from beginning', self.start_stepping)
         for action in [self.run_action, self.pause_action, self.step_action, self.reset_action]:
             toolbar.addAction(action)
             set_help(action, *CONTROLS['execution'])
@@ -316,6 +343,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                  'Moving or relabeling components does not require a circuit reset.\n\n'
                  'Pause first. ROM-mode application retains runtime flash files; other modified-flash cases can ask for export or discard. Ctrl+S saves the design separately.')
         run_menu.addActions([self.run_action, self.pause_action, self.step_action, self.reset_action])
+        run_menu.addActions([self.normal_mode_action, self.step_mode_action])
         run_menu.addSeparator()
         run_menu.addActions([self.build_action, self.cancel_action, self.apply_action])
         self.code_toolbar = QToolBar('Code controls')
@@ -513,17 +541,21 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         set_help(self.breakpoint_items, 'Active breakpoints', 'These addresses pause execution when reached. Activate a list entry to remove it. The breakpoint address/function field toggles a breakpoint at another address. Pause with F6 to inspect a stopped chip.')
         inspector.addTab(cpu, "CPU0")
         memory = QWidget()
+        self.memory_panel = memory
         set_help(memory, *CONTROLS['memory'])
         memory_layout = QVBoxLayout(memory)
         memory_layout.addWidget(help_label('Start address', CONTROLS['memory'][1], self))
         self.memory_address = QLineEdit("0x20000000")
         memory_layout.addWidget(self.memory_address)
         set_help(self.memory_address, *CONTROLS['memory'])
-        read = QPushButton("Inspect 128 bytes")
-        self.memory_read_button = read
-        read.clicked.connect(self.read_memory)
-        memory_layout.addWidget(read)
-        set_help(read, *CONTROLS['memory'])
+        self.memory_live_label = QLabel('Live · refreshes automatically while visible')
+        memory_layout.addWidget(self.memory_live_label)
+        self.memory_address_timer = QTimer(self)
+        self.memory_address_timer.setSingleShot(True)
+        self.memory_address_timer.setInterval(180)
+        self.memory_address_timer.timeout.connect(self.refresh_memory_watch)
+        self.memory_address.textChanged.connect(self.memory_address_changed)
+        self.memory_address.returnPressed.connect(self.refresh_memory_watch)
         self.memory_text = QPlainTextEdit()
         self.memory_text.setReadOnly(True)
         self.memory_text.setFont(QFont("monospace", 10))
@@ -868,6 +900,10 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             self._display_frames.clear()
         self._display_frames.update(packet.get('displays', {}))
         self.state, self.running = packet["state"], packet["running"]
+        self.execution_mode = packet.get('execution_mode', 'normal')
+        self.execution_mode_combo.blockSignals(True)
+        self.execution_mode_combo.setCurrentIndex(self.execution_mode_combo.findData(self.execution_mode))
+        self.execution_mode_combo.blockSignals(False)
         self.files_busy = packet.get('files_busy', False)
         state = self.state
         self.applied = packet.get('applied', self.applied)
@@ -887,7 +923,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         if self.python_status != previous_python and self.python_status in ('finished', 'error'):
             self.logs.appendPlainText('Python program finished' if self.python_status == 'finished' else 'Python program raised an exception; see UART output')
         python = self.project.builtin == 'micropython'
-        self.interrupt_action.setEnabled(python and state.loaded and not self.files_busy)
+        self.interrupt_action.setEnabled(python and state.loaded and not self.files_busy and self.execution_mode == 'normal')
         self.interrupt_button.setEnabled(self.interrupt_action.isEnabled())
         self.interrupt_button.setVisible(python)
         self.build_action.setText('Run Python' if python else 'Build + Load')
@@ -952,6 +988,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.plotter.display(packet)
         self.bus_inspector.display(packet)
         self.files_panel.display(packet)
+        self.update_live_memory(packet.get('memory_watch'))
         status = "RUNNING" if self.running else "PAUSED" if state.stop in (Stop.BUDGET, Stop.DEADLINE) else state.stop.name
         self.status.setToolTip(f"{status}   ·   {state.time_ns / 1e6:,.2f} ms virtual   ·   "
                             f"{state.instructions:,} instructions   ·   "

@@ -27,6 +27,8 @@ class Worker(QObject):
         super().__init__()
         self.sim = None
         self.running = False
+        self.execution_mode = 'normal'
+        self.memory_watch = None
         self.timer = None
         self.speed = 1.0
         self.remaining_instructions = None
@@ -161,7 +163,18 @@ class Worker(QObject):
                 if self.bus_revision != self.sim.bus_capture.revision:
                     bus_data = tuple(self.sim.bus_capture.records)
                     self.bus_revision = self.sim.bus_capture.revision
+            memory = None
+            if self.memory_watch is not None:
+                address, length = self.memory_watch
+                memory = {'address': address, 'length': length, 'data': None, 'error': ''}
+                try:
+                    if not state.loaded:
+                        raise RuntimeError('Load firmware to inspect memory')
+                    memory['data'] = self.sim.engine.peek(address, length)
+                except (RuntimeError, ValueError) as error:
+                    memory['error'] = str(error)
             self.updated.emit({"plot": plot_data, "plot_epoch": self.plot_epoch,
+                               "memory_watch": memory,
                                "python_idle": self.python_idle,
                                "files_busy": self.file_job is not None,
                                "files_progress": (self.file_job.progress, self.file_job.total) if self.file_job else None,
@@ -170,6 +183,7 @@ class Worker(QObject):
                                "bus": bus_data, "bus_dropped": self.sim.bus_capture.dropped,
                                "displays": displays, "state": state, "events": events,
                                "pins": dict(self.sim.pin_for_component), "running": self.running,
+                               "execution_mode": self.execution_mode,
                                "reset": reset, "devices": {k: v.summary() for k, v in self.sim.devices.items()},
                                "endpoints": {k: v[0] for k, v in self.sim.endpoint_pins.items() if v},
                                "pwm": state.pwm, "pio": tuple(self.sim.engine.pio(i) for i in range(self.sim.engine.capabilities.pio_count)),
@@ -264,6 +278,8 @@ class Worker(QObject):
                 return
             if self.sim is None:
                 raise RuntimeError("Simulation engine is not initialized")
+            if self.execution_mode == 'step' and name in ('python','interrupt_python','files_connect','files','run_instructions'):
+                raise RuntimeError('Select Normal mode for Python transfers, device files or continuous instruction runs')
             if name in ('python','interrupt_python','files_connect','files') and self.sim.project.builtin != 'micropython':
                 raise RuntimeError('Load MicroPython UART firmware in a MicroPython project before using the REPL')
             if name in ('python','interrupt_python','files_connect','files') and not self.sim.engine.snapshot().loaded:
@@ -272,17 +288,30 @@ class Worker(QObject):
                 raise RuntimeError('Build or load firmware before execution')
             if name in ('run', 'run_instructions', 'step', 'reset', 'load', 'button', 'uart',
                         'python', 'interrupt_python', 'adc', 'breakpoint', 'memory', 'recording',
-                        'save_flash', 'files_connect', 'files'):
+                        'save_flash', 'files_connect', 'files', 'execution_mode', 'memory_watch'):
                 self.sim._assert_target()
                 self.sim.engine.require_execution()
-            if self.file_job and name not in ('files_cancel', 'plot_clear', 'plot_port', 'plot_export', 'bus_clear', 'bus_capture', 'bus_export', 'memory', 'adc', 'button'):
+            if self.file_job and name not in ('files_cancel', 'plot_clear', 'plot_port', 'plot_export', 'bus_clear', 'bus_capture', 'bus_export', 'memory', 'memory_watch', 'adc', 'button'):
                 raise RuntimeError('Wait for the file operation or cancel it before changing execution')
             reset = False
             clock_changed = False
-            if name == "run":
-                self.running = True
+            if name == 'execution_mode':
+                mode = message['mode']
+                if mode not in ('normal', 'step'):
+                    raise ValueError('Execution mode must be normal or step')
+                self.running = False
                 self.remaining_instructions = None
-                self.rebase_playback()
+                if mode == 'step' and mode != self.execution_mode and self.sim.engine.snapshot().loaded:
+                    self.sim.reset()
+                    reset = True
+                self.execution_mode = mode
+            elif name == "run":
+                self.running = self.execution_mode == 'normal'
+                self.remaining_instructions = None
+                if self.running:
+                    self.rebase_playback()
+                else:
+                    self.sim.step()
             elif name == "run_instructions":
                 count = message["count"]
                 if isinstance(count, bool) or not isinstance(count, int) or not 1 <= count <= 1_000_000:
@@ -454,6 +483,15 @@ class Worker(QObject):
                 Path(message['path']).write_text(self.sim.bus_capture.export(message.get('format', 'json')))
             elif name == "breakpoint":
                 self.sim.engine.breakpoint(message["address"], message["enabled"])
+            elif name == 'memory_watch':
+                region = message.get('region')
+                if region is not None:
+                    address, length = region
+                    if (type(address) is not int or type(length) is not int or
+                            not 0 <= address <= 0xffffffff or not 1 <= length <= 128 or address + length > 1 << 32):
+                        raise ValueError('Invalid live memory range')
+                    region = (address, length)
+                self.memory_watch = region
             elif name == "memory":
                 address, length = message["address"], message.get("length", 128)
                 self.memory.emit((address, self.sim.engine.peek(address, length)))

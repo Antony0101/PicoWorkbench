@@ -16,6 +16,31 @@ from .help_content import CONTROLS
 
 
 class Workflow:
+    def start_stepping(self):
+        self.select_workspace('Runner')
+        if self.execution_mode == 'step':
+            self.send('reset')
+        else:
+            self.execution_mode_combo.setCurrentIndex(1)
+
+    def change_execution_mode(self, index):
+        if not hasattr(self, 'worker') or self.busy or self.build_thread is not None or self.files_busy:
+            return
+        mode = self.execution_mode_combo.itemData(index)
+        if mode == self.execution_mode:
+            return
+        self._after_load_run = False
+        def changed(ok):
+            if ok:
+                self.select_workspace('Runner')
+                self.statusBar().showMessage('Step mode: paused at the beginning. F10 advances one instruction.'
+                    if mode == 'step' else 'Normal mode: F5 resumes execution.', 7000)
+            else:
+                self.execution_mode_combo.blockSignals(True)
+                self.execution_mode_combo.setCurrentIndex(self.execution_mode_combo.findData(self.execution_mode))
+                self.execution_mode_combo.blockSignals(False)
+        self.request('execution_mode', changed, mode=mode)
+
     def text_undo_target(self):
         focus = QApplication.focusWidget()
         if hasattr(self, 'panels') and not self.panels.owns_widget(focus):
@@ -74,6 +99,8 @@ class Workflow:
     def document_changed(self):
         if self._loading_document:
             return
+        if hasattr(self, 'source_sync'):
+            self.source_sync.refresh()
         dirty = self.document_dirty
         self.setWindowTitle(f'{self.project.name}{" *" if dirty else ""} — PicoWorkbench')
         self.brand.setText('PICO 2 LAB' if self.project.board == 'pico2' else 'RP2040 LAB')
@@ -122,14 +149,19 @@ class Workflow:
         loaded = bool(supported and self.state and self.state.loaded)
         files_busy = getattr(self, 'files_busy', False)
         idle = not self.running and not self.busy and not files_busy
+        stepping = self.execution_mode == 'step'
         self.editor.setReadOnly(self.busy)
-        self.run_action.setText('Apply + Run' if pending else '▶ Run')
+        self.run_action.setText(('Apply + Step' if pending else 'Step') if stepping else ('Apply + Run' if pending else '▶ Run'))
+        mode_enabled = supported and not self.busy and not files_busy and self.build_thread is None and not mode_pending
+        self.execution_mode_combo.setEnabled(mode_enabled)
+        self.normal_mode_action.setEnabled(mode_enabled)
+        self.step_mode_action.setEnabled(mode_enabled)
         self.run_action.setEnabled(idle and loaded and not mode_pending)
         self.reset_action.setEnabled(loaded and not self.busy and not files_busy and not mode_pending)
         self.pause_action.setEnabled(self.running and not files_busy)
         self.step_action.setEnabled(idle and loaded and not pending and not mode_pending)
         self.apply_action.setEnabled(idle and loaded and pending)
-        self.run_n_button.setEnabled(idle and loaded and not pending and not mode_pending)
+        self.run_n_button.setEnabled(idle and loaded and not pending and not mode_pending and not stepping)
         self.clock_button.setEnabled(idle and loaded and not pending and not mode_pending)
         self.clock_spin.setEnabled(idle and not pending and supported)
         self.instruction_spin.setEnabled(idle and not pending and supported)
@@ -143,7 +175,8 @@ class Workflow:
                 'Connections changed · Apply circuit + Reset before execution' if pending else
                 'Logical GPIOs · click two ports to connect them')
         self.apply_action.setToolTip('Apply staged wiring/settings and restart execution. CPU/RAM and breakpoints reset; ROM flash files are retained.')
-        self.build_action.setEnabled(supported and not self.busy and not files_busy and self.build_thread is None)
+        self.build_action.setEnabled(supported and not self.busy and not files_busy and self.build_thread is None and
+                                     not (stepping and self.project.builtin == 'micropython'))
         self.startup_combo.blockSignals(True)
         self.startup_combo.setCurrentIndex(self.startup_combo.findData(self.project.build_mode))
         self.startup_combo.blockSignals(False)
@@ -157,7 +190,6 @@ class Workflow:
             slider.setEnabled(supported)
         if hasattr(self, 'memory_address'):
             self.memory_address.setEnabled(supported)
-            self.memory_read_button.setEnabled(supported and not self.busy)
         self.startup_combo.setToolTip('Startup for the next F7 build. Changing it preserves source and the loaded program until a build succeeds. MicroPython uses ROM boot.')
         target = self.text_undo_target()
         editing = target is not None
@@ -190,7 +222,7 @@ class Workflow:
         elif self.state and self.state.stop.name == 'FAULT':
             phase = 'Fault'
         else:
-            phase = 'Paused'
+            phase = 'Step mode · paused' if stepping else 'Paused'
         if mode_pending:
             title = self.startup_combo.currentText()
             difference = f'{title} selected · F7 to build and load'
@@ -216,7 +248,7 @@ class Workflow:
         self.request_number += 1
         number = self.request_number
         self.callbacks[number] = callback
-        if name in ('project', 'load', 'clock', 'inspect_flash'):
+        if name in ('project', 'load', 'clock', 'inspect_flash', 'execution_mode'):
             self.busy = True
             self.busy_request = number
         self.dispatch.emit({'name': name, 'request': number, **fields})
@@ -636,6 +668,9 @@ class Workflow:
     def save_project_as(self):
         return self.save_project(save_as=True)
 
+    def reload_source(self):
+        return self.source_sync.reload()
+
     def open_source(self):
         filters = 'Project source (*.c *.h *.S *.hpp);;All files (*)' if self.project.sdk_project else 'Source (*.c *.py)'
         name, _ = QFileDialog.getOpenFileName(self, 'Open source', '', filters)
@@ -679,6 +714,12 @@ class Workflow:
                 atomic_write(path, self.editor.toPlainText().encode('utf-8'))
                 return True
             temporary = path.with_suffix(path.suffix + '.tmp')
+            if path == self.source_path:
+                self.source_sync.check()
+            if (path == self.source_path and path.is_file() and
+                    path.read_text() not in (self.source_saved, self.editor.toPlainText())):
+                self.error('The source changed on disk. Reload it or save your edits to another file.')
+                return False
             temporary.write_text(self.editor.toPlainText())
             temporary.replace(path)
             self.source_path = path
@@ -687,7 +728,7 @@ class Workflow:
             self.source_saved = self.editor.toPlainText()
             self.document_changed()
             return True
-        except OSError as error:
+        except (OSError, UnicodeError) as error:
             self.error(str(error))
             return False
 
@@ -719,10 +760,15 @@ class Workflow:
         self.confirm_flash(load)
 
     def build_source(self):
+        if self.execution_mode == 'step' and self.project.builtin == 'micropython':
+            self.error('Select Normal mode to upload Python. Step mode advances firmware machine instructions.')
+            return
         if not self.project.target.execution_supported:
             self.error('Pico 2 builds and execution are unavailable until Phase 2.')
             return
         if self.busy or self.build_thread is not None:
+            return
+        if not self.source_sync.before_build():
             return
         if self.circuit_pending:
             self.error('Apply the pending circuit before building or uploading source.')
@@ -810,15 +856,63 @@ class Workflow:
         self.send('uart', data=(self.serial_input.text() + '\n').encode())
         self.serial_input.clear()
 
+    def memory_address_changed(self):
+        self.memory_address_timer.start()
+        self.memory_live_label.setText('Updating selected address…')
+        self.memory_text.clear()
+
+    def memory_range(self):
+        address = int(self.memory_address.text(), 0)
+        if not 0 <= address <= 0xffffffff:
+            raise ValueError('Enter a 32-bit hexadecimal or decimal address')
+        target = self.project.target
+        end = target.flash_end if target.flash_base <= address < target.flash_end else target.ram_end if target.ram_base <= address < target.ram_end else min(address + 4, 1 << 32)
+        return address, min(128, end - address)
+
+    def refresh_memory_watch(self):
+        if self._closing or self.busy:
+            return
+        region = None
+        key = None
+        if self.memory_panel.isVisible() and self.project.target.execution_supported:
+            if self.memory_address_timer.isActive():
+                return
+            try:
+                region = self.memory_range()
+                key = (self.project.target.identity, *region)
+            except ValueError as error:
+                self.memory_live_label.setText('Enter a valid memory address')
+                self.memory_text.setPlainText(str(error))
+        if key != self._memory_watch_key:
+            self._memory_watch_key = key
+            if key is not None:
+                self.memory_live_label.setText('Updating live memory…')
+                self.memory_text.clear()
+            self.send('memory_watch', region=region)
+
+    def update_live_memory(self, memory):
+        if memory is None or not self.memory_panel.isVisible():
+            return
+        try:
+            region = self.memory_range()
+        except ValueError:
+            return
+        if region != (memory['address'], memory['length']):
+            return
+        if memory['error']:
+            self.memory_live_label.setText('Memory unavailable at this address')
+            if self.memory_text.toPlainText() != memory['error']:
+                self.memory_text.setPlainText(memory['error'])
+        else:
+            self.memory_live_label.setText(f'Live · {memory["length"]} bytes · updates after each step')
+            self.show_memory((memory['address'], memory['data']))
+
     def read_memory(self):
         if not self.project.target.execution_supported:
             self.error('Runtime memory inspection is unavailable for this target.')
             return
         try:
-            address = int(self.memory_address.text(), 0)
-            target = self.project.target
-            end = target.flash_end if target.flash_base <= address < target.flash_end else target.ram_end if target.ram_base <= address < target.ram_end else address + 4
-            length = min(128, end - address)
+            address, length = self.memory_range()
             self.send('memory', address=address, length=length)
         except ValueError:
             self.error('Enter a hexadecimal or decimal memory address')
@@ -826,7 +920,19 @@ class Workflow:
     @Slot(object)
     def show_memory(self, result):
         address, data = result
-        self.memory_text.setPlainText('\n'.join(f'{address + i:08x}  ' + ' '.join(f'{b:02x}' for b in data[i:i + 16]) for i in range(0, len(data), 16)))
+        text = '\n'.join(f'{address + i:08x}  ' + ' '.join(f'{b:02x}' for b in data[i:i + 16]) for i in range(0, len(data), 16))
+        if self.memory_text.toPlainText() != text:
+            cursor = self.memory_text.textCursor()
+            position, anchor = cursor.position(), cursor.anchor()
+            scroll = self.memory_text.verticalScrollBar().value()
+            self.memory_text.setPlainText(text)
+            limit = self.memory_text.document().characterCount() - 1
+            cursor = self.memory_text.textCursor()
+            cursor.setPosition(min(anchor, limit))
+            from PySide6.QtGui import QTextCursor
+            cursor.setPosition(min(position, limit), QTextCursor.MoveMode.KeepAnchor)
+            self.memory_text.setTextCursor(cursor)
+            self.memory_text.verticalScrollBar().setValue(scroll)
 
     def clear_breakpoints(self):
         self.breakpoints.clear()

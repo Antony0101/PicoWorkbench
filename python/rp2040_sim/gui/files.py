@@ -143,17 +143,18 @@ class FilesPanel(QWidget):
         layout.addWidget(self.status)
 
     def display(self, packet):
+        stepping = packet.get('execution_mode') == 'step'
         self.python = self.window.project.builtin == 'micropython'
         self.connected = self.python and packet.get('python_idle', False)
         self.active = packet.get('files_busy', False) or self.pending is not None
         if packet.get('reset'):
             self.seen_idle = False
             self.tree.clear()
-        enabled = self.connected and not self.active and not self.window.busy and not self.window.circuit_pending
+        enabled = self.connected and not self.active and not self.window.busy and not self.window.circuit_pending and not stepping
         for button in [*self.actions.values(), self.up, self.refresh_button, self.path]:
             button.setEnabled(enabled)
-        self.connect_button.setEnabled(self.python and not self.active and not packet.get('repl_connect') and not self.connected)
-        self.interrupt.setEnabled(self.python and not self.active)
+        self.connect_button.setEnabled(self.python and not self.active and not packet.get('repl_connect') and not self.connected and not stepping)
+        self.interrupt.setEnabled(self.python and not self.active and not stepping)
         self.cancel.setEnabled(bool(packet.get('files_busy')))
         progress = packet.get('files_progress')
         if progress:
@@ -162,7 +163,9 @@ class FilesPanel(QWidget):
             self.progress.setValue(done)
         else:
             self.progress.setRange(0, 1)
-        if not self.python:
+        if stepping and self.python:
+            self.status.setText('Select Normal mode to use Python uploads and device files.')
+        elif not self.python:
             self.status.setText('Files are available in MicroPython projects.')
         elif packet.get('repl_connect'):
             self.status.setText('Waiting for the idle REPL; use Interrupt Python if main.py is running.')

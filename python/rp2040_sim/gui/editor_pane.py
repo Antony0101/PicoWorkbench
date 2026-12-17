@@ -39,6 +39,10 @@ PROBLEMS_HELP = (
 )
 
 SOURCE_HELP = (
+    'Edit the host source in another editor if you prefer. Clean files reload automatically after an external save. '
+    'If this editor has unsaved changes, a notice keeps them safe. File → Reload source from disk (Ctrl+Shift+R) '
+    'loads the disk version after confirmation. File → Automatically reload source files controls this behavior. '
+    'Use F7 afterwards to build or upload the new code.\n\n'
     'The header shows the source filename and its language: C or MicroPython. A star (*) means the editor differs '
     'from its last source-file save. Project changes are also tracked in the main window title.\n\n'
     'Ctrl+S saves the circuit and editor source in the selected host project folder. The first folder save asks '

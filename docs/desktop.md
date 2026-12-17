@@ -24,13 +24,34 @@ Each view has its own controls and uses the same project and simulation session.
 
 The runtime output panel sits below the Runner circuit; Ctrl+J opens Runner or
 toggles that panel while already there. C builds keep Code available; their output
-appears in Info. F5 opens Runner and starts execution. See the [code editor guide](editor.md)
+appears in Info. F5 opens Runner and runs in Normal mode or advances one
+instruction in Step mode. See the [code editor guide](editor.md)
 for editing shortcuts, find/replace, code assistance and Problems.
 
 Window geometry, workspace, panel sizes/visibility and text size are per-user
 preferences. They do not change project JSON, chip timing or recorded input.
 Reset layout restores a usable Circuit workspace. Playback speed changes the
 relationship to wall time; applying a functional CPU clock resets execution.
+
+Runner's **Normal mode / Step mode** selector controls execution. Selecting
+**Step mode** resets the loaded firmware and pauses before the first instruction.
+Use **Step instruction / F10**, or **Step / F5**, to execute one machine
+instruction and pause again. **Reset / Ctrl+R** returns to instruction zero and
+keeps Step mode selected. **Run → Step mode · restart from beginning** can also
+restart a stepping session. A C build loads its new firmware at instruction zero.
+Switch to **Normal mode**, then **Run / F5**, to continue from the current
+position. Mode selection applies to the current app session.
+
+Stepping starts at the selected startup entry: direct-load reset entry, SDK
+startup or real boot ROM. It steps machine instructions, not C statements or
+Python source lines. Use Normal mode for MicroPython uploads and device files;
+Step mode can inspect the interpreter's firmware instructions and ROM startup.
+
+The selected chip inspector displays live state. In **Memory**, enter a start
+address and the bytes refresh automatically while the panel is visible, during
+execution and after each step, reset or firmware load. Detached memory windows
+also refresh. Invalid or unavailable ranges show a local message without stopping
+execution. Memory reads use debug peeks and do not consume FIFO/register data.
 
 ![Circuit workspace on Linux](images/desktop.png)
 
@@ -136,6 +157,21 @@ a context menu for the focused or selected canvas object on supporting platforms
 Properties controls provide an alternative to canvas gestures.
 
 ## Source and loaded program
+
+Saved host source files can be edited in another editor. PicoWorkbench watches
+the active file and reloads a clean buffer after external saves, including
+atomic file replacements. If the buffer has unsaved edits, the Code view shows
+a notice and keeps those edits. **File → Reload source from disk**
+(**Ctrl+Shift+R**) reloads manually, with confirmation before discarding editor
+changes. **File → Automatically reload source files** controls automatic
+reload and remembers the preference.
+
+Reloading keeps the current simulation running. Press **F7** to build C or upload
+Python from the updated source. F7 also checks the disk before starting, so an
+unresolved disk conflict cannot silently build stale code. Missing or unreadable
+files preserve the buffer. This watches the active host file; SDK builds read
+other saved sources and headers normally, and device files use the Pico Files
+panel. Circuit edits and the identity of the loaded program are preserved.
 
 The execution bar identifies the loaded image and paused/running/build/upload
 state. Editing C shows **Edited — rebuild required**. F7 builds a scratch copy and

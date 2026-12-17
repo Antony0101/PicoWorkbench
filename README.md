@@ -100,6 +100,15 @@ For minimal Linux/WSL installations, see the
 [installation and display guide](docs/getting-started.md) for Qt runtime packages
 and troubleshooting. Native Windows and macOS builds are not validated.
 
+## Edit with another editor
+
+Edit saved C or MicroPython source in your preferred editor. PicoWorkbench
+detects external saves and automatically reloads a clean buffer. Conflicting
+unsaved edits show a notice and remain in the editor. Use **File → Reload source
+from disk** (**Ctrl+Shift+R**) for manual reload, then **F7** to build or upload.
+Automatic reload can be disabled in File. See [source and loaded program](docs/desktop.md#source-and-loaded-program)
+for conflict handling and the distinction between host and device files.
+
 ## Try your first circuit
 
 1. Launch the GUI and press **F5 / Run**. The bundled LED example starts blinking.
@@ -112,6 +121,10 @@ and troubleshooting. Native Windows and macOS builds are not validated.
    Export modified runtime flash separately.
 
 The **Circuit**, **Code**, **Runner** and **Info** switches sit beside the menus.
+In Runner, choose **Step mode** to reset and pause before the first instruction.
+Press **F10** or **Step / F5** for one machine instruction at a time. **Reset**
+starts again from the beginning; switching to **Normal mode** lets **Run / F5**
+continue from the current position. C builds remain paused at instruction zero.
 Circuit contains the designer and component details; Code contains the editor;
 Runner contains a read-only live circuit, execution controls and inspectors;
 Info contains project details and build logs. **Ctrl+Alt+1–4** switches views.

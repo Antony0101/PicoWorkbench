@@ -658,6 +658,7 @@ class SdkWorkflow:
         if self.build_thread is not None or not self.source_path or not self.is_sdk_source(self.source_path):
             self.error('Finish the build and select a project source before saving.')
             return False
+        self.source_sync.check()
         try:
             if digest(self.source_path) != self.sdk_disk_hash:
                 self.error('The source changed on disk. Reopen it or save a copy before resolving this conflict.')
@@ -676,6 +677,8 @@ class SdkWorkflow:
         self.start_sdk_job(False)
 
     def build_sdk_project(self):
+        if not self.source_sync.before_build():
+            return
         if self.source_path and self.editor.toPlainText() != self.source_saved:
             answer = QMessageBox.question(self, 'Save source before building', 'Build the imported project from saved disk files?',
                 QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Cancel, QMessageBox.StandardButton.Save)
