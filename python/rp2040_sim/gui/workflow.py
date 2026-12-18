@@ -139,6 +139,7 @@ class Workflow:
         self.refresh_breakpoints()
         self.update_actions()
         if hasattr(self, '_runtime_packet'):
+            self.dashboard.redraw()
             self.files_panel.display({**self._runtime_packet, 'reset': False})
 
     def update_actions(self):
@@ -149,8 +150,16 @@ class Workflow:
         loaded = bool(supported and self.state and self.state.loaded)
         files_busy = getattr(self, 'files_busy', False)
         idle = not self.running and not self.busy and not files_busy
+        self.trace_action.setText('Load project Python firmware…' if getattr(self, '_runtime_packet', {}).get('python_tracing')
+                                  else 'Load Python tracing firmware…')
+        self.trace_action.setEnabled(idle and supported and self.project.builtin == 'micropython'
+                                     and self.build_thread is None and not pending and self.project.startup == 'rom')
         stepping = self.execution_mode == 'step'
         self.editor.setReadOnly(self.busy)
+        if stepping and self.step_action in self.simulation_toolbar.actions():
+            self.simulation_toolbar.removeAction(self.step_action)
+        elif not stepping and self.step_action not in self.simulation_toolbar.actions():
+            self.simulation_toolbar.insertAction(self.reset_action, self.step_action)
         self.run_action.setText(('Apply + Step' if pending else 'Step') if stepping else ('Apply + Run' if pending else '▶ Run'))
         mode_enabled = supported and not self.busy and not files_busy and self.build_thread is None and not mode_pending
         self.execution_mode_combo.setEnabled(mode_enabled)
@@ -485,6 +494,7 @@ class Workflow:
             def loaded(ok):
                 if not ok:
                     return
+                self.dashboard.save()
                 self._loading_document = True
                 self.project = project
                 if hasattr(self, 'sdk_generation'):
@@ -508,6 +518,7 @@ class Workflow:
                 self.clock_spin.setMaximum(project.target.max_clock_hz)
                 self.clock_spin.setValue(project.clock_hz)
                 self._read_symbols(project.resolve(project.firmware) if project.firmware else None)
+                self.dashboard.restore_project()
                 self.refresh_circuit()
                 self.refresh_sdk_controls()
                 self.document_changed()
@@ -515,9 +526,10 @@ class Workflow:
                 self.recovery.hide()
                 if project.builtin == 'micropython':
                     self.panels.reveal('editor')
-                for builtin, inspector in [('pio_blink', self.pio_inspector), ('dma_pio', self.dma_inspector), ('multicore', self.cores_inspector)]:
-                    if project.builtin == builtin:
-                        self.panels.reveal(self.panels.key_for_widget(inspector))
+                elif project.builtin in ('pio_blink', 'dma_pio', 'multicore'):
+                    self.inspector.setCurrentWidget({'pio_blink': self.pio_inspector, 'dma_pio': self.dma_inspector,
+                                                     'multicore': self.cores_inspector}[project.builtin])
+                    self.select_workspace('Runner')
             self.request('project', loaded, project=deepcopy(project), source=text,
                          discard_flash=self.discard_flash)
             self.discard_flash = False
@@ -647,6 +659,7 @@ class Workflow:
             text = self.editor.toPlainText()
             project = save_folder(self.project, folder, text)
             self.project = project
+            self.dashboard.project_key = self.dashboard.key()
             self.scene.project = project
             self.source_path = project.resolve(project.source).resolve() if project.source else None
             self.source_saved = text
@@ -779,7 +792,11 @@ class Workflow:
         if self.project.builtin == 'micropython':
             source = self.editor.toPlainText()
             self.request('python', lambda ok: None, source=source)
-            self.panels.reveal('serial')
+            serial = self.dashboard.find('serial')
+            if self.panels.panels['serial'].host or (serial and serial.host):
+                self.panels.reveal('serial')
+            else:
+                self.select_workspace('Runner')
             return
         from .app import BuildTask
         try:
@@ -830,6 +847,8 @@ class Workflow:
 
     @Slot()
     def build_finished(self):
+        if self.statusBar().currentMessage().startswith('Building firmware'):
+            self.statusBar().clearMessage()
         self.build_thread.wait()
         self.build_thread.deleteLater()
         self.build_thread = self.build_task = None
@@ -851,6 +870,29 @@ class Workflow:
             self.request('save_flash', callback if callable(callback) else lambda ok: None, path=Path(name))
         elif callable(callback):
             callback(False)
+
+    def load_trace_profile(self):
+        if not self.trace_action.isEnabled():
+            return
+        enabled = not self._runtime_packet.get('python_tracing')
+        label = 'line-tracing' if enabled else 'project'
+        if QMessageBox.question(self, 'Reload MicroPython firmware?',
+                f'Load the {label} UART firmware and reset the simulated board? '
+                'Line tracing adds interpreter overhead. This choice applies to this session only.',
+                QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel,
+                QMessageBox.StandardButton.Cancel) != QMessageBox.StandardButton.Yes:
+            return
+        def reload():
+            def loaded(ok):
+                if ok:
+                    self.clear_breakpoints()
+                    self.select_workspace('Runner')
+                    if not self.dashboard.find('source'):
+                        self.dashboard.add('source')
+            self.request('project', loaded, project=deepcopy(self.project), trace_python=enabled,
+                         discard_flash=self.discard_flash)
+            self.discard_flash = False
+        self.confirm_flash(reload)
 
     def send_serial(self):
         self.send('uart', data=(self.serial_input.text() + '\n').encode())
@@ -965,7 +1007,7 @@ class Workflow:
 
     def source_breakpoint(self, line):
         if not self.symbols or self.project.builtin == 'micropython':
-            self.error('Source breakpoints need mapped C debug information. Use CPU address/function breakpoints for firmware; Python line debugging is unavailable.')
+            self.error('Source breakpoints need mapped C debug information. Use CPU address/function breakpoints for firmware; Python line breakpoints are unavailable.')
             return
         matches = [location.address for location in self.symbols.lines if location.line == line and self.source_matches(location.file)]
         if not matches:

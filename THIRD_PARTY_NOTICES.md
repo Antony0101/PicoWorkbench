@@ -20,6 +20,7 @@ project's license does not relicense those dependencies or bundled assets.
 | Unicorn 2.1.4 | The production native engine statically links a private Arm-only build of the pinned GPLv2 engine, with M33 state, FP/PPB-permission changes under `bindings/unicorn/` and `engine/include/mclass_backend.h`. Upstream [README](https://github.com/unicorn-engine/unicorn/blob/2.1.4/README.md) and [COPYING](https://github.com/unicorn-engine/unicorn/blob/2.1.4/COPYING) describe its license. The separately installed Python wheel supplies the raw probe API; its BSD metadata must not be treated as the native engine's license. |
 | PySide6 Essentials / Shiboken6 | Optional GUI and Python bindings. The tested wheels report `LGPL-3.0-only OR GPL-2.0-only OR GPL-3.0-only`; consult the installed package notices and [Qt for Python license documentation](https://doc.qt.io/qtforpython-6/licenses.html) for the components you distribute. |
 | CFFI | Native Python binding layer. The tested 2.1.1 package reports `MIT-0`; retain its packaged notices. |
+| Capstone 5 | Optional desktop Thumb disassembly. The Python wheel includes the disassembly framework and its LICENSE.TXT with attribution to COSEINC and contributors. |
 | pyelftools | ELF/DWARF inspection. The tested 0.33 package reports public domain; retain its packaged notices. |
 
 The private Unicorn build is prepared by `bindings/backend.py` from the exact
@@ -50,6 +51,7 @@ them, including when firmware is encoded as text:
 | Compiled Pico SDK C workloads | [SDK-NOTICES.txt](python/rp2040_sim/assets/SDK-NOTICES.txt) and [sdk-provenance.json](python/rp2040_sim/assets/sdk-provenance.json): Pico SDK, pico_printf, Newlib and compiler runtime notices |
 | MicroPython 1.26.1 UART firmware | [MICROPYTHON-NOTICES.txt](python/rp2040_sim/assets/MICROPYTHON-NOTICES.txt) and [micropython-provenance.json](python/rp2040_sim/assets/micropython-provenance.json): interpreter and pinned dependency notices |
 | Pico 2 Arm MicroPython 1.26.1 UART firmware | Separate [MICROPYTHON-PICO2-NOTICES.txt](python/rp2040_sim/assets/MICROPYTHON-PICO2-NOTICES.txt) and [micropython-pico2-provenance.json](python/rp2040_sim/assets/micropython-pico2-provenance.json): interpreter, dependency and Cortex-M33 attribution |
+| Optional line-tracing MicroPython firmware | The two UART profiles above with a bytecode line hook. Their respective notices apply. See [builder](tools/prepare_python_trace.py), [Pico](python/rp2040_sim/assets/trace-pico.json) and [Pico 2](python/rp2040_sim/assets/trace-pico2.json). |
 | SSD1306 driver and inline dashboard driver | [ssd1306-LICENSE.txt](python/rp2040_sim/assets/ssd1306-LICENSE.txt) and [ssd1306-provenance.json](python/rp2040_sim/assets/ssd1306-provenance.json): upstream source, revision, checksum and license collection |
 
 The source and build instructions for these profiles are in

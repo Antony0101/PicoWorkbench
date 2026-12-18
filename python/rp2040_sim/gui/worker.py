@@ -12,6 +12,7 @@ from .. import demo
 from ..repl import PythonTransfer
 from ..capture import SerialPlot
 from ..device_files import FileJob, FileResult
+from .debug_data import python_location, read_regions, trace_profile
 from .document import fingerprint, validate_circuit
 
 
@@ -29,6 +30,10 @@ class Worker(QObject):
         self.running = False
         self.execution_mode = 'normal'
         self.memory_watch = None
+        self.debug_watches = ()
+        self.trace_address = None
+        self.core_counts = ()
+        self.last_core = 0
         self.timer = None
         self.speed = 1.0
         self.remaining_instructions = None
@@ -163,6 +168,15 @@ class Worker(QObject):
                 if self.bus_revision != self.sim.bus_capture.revision:
                     bus_data = tuple(self.sim.bus_capture.records)
                     self.bus_revision = self.sim.bus_capture.revision
+            cores = self.sim.engine.cores()
+            counts = tuple(c.instructions for c in cores.core)
+            if reset or not self.core_counts:
+                self.last_core = 0
+            elif counts != self.core_counts:
+                changed = [i for i, n in enumerate(counts) if n != self.core_counts[i]]
+                self.last_core = changed[0] if len(changed) == 1 else 1 - cores.next_core
+            self.core_counts = counts
+            watches = read_regions(self.sim, state, cores, self.last_core, self.debug_watches)
             memory = None
             if self.memory_watch is not None:
                 address, length = self.memory_watch
@@ -188,7 +202,9 @@ class Worker(QObject):
                                "endpoints": {k: v[0] for k, v in self.sim.endpoint_pins.items() if v},
                                "pwm": state.pwm, "pio": tuple(self.sim.engine.pio(i) for i in range(self.sim.engine.capabilities.pio_count)),
                                "dma": self.sim.engine.dma(),
-                               "cores": self.sim.engine.cores(),
+                               "cores": cores, "last_core": self.last_core, "debug_regions": watches,
+                               "python_location": python_location(self.python_transfer, self.sim.engine, self.trace_address),
+                               "python_tracing": self.trace_address is not None,
                                "startup": self.sim.project.startup,
                                "target": self.sim.project.target,
                                "capabilities": self.sim.engine.capabilities,
@@ -291,11 +307,13 @@ class Worker(QObject):
                         'save_flash', 'files_connect', 'files', 'execution_mode', 'memory_watch'):
                 self.sim._assert_target()
                 self.sim.engine.require_execution()
-            if self.file_job and name not in ('files_cancel', 'plot_clear', 'plot_port', 'plot_export', 'bus_clear', 'bus_capture', 'bus_export', 'memory', 'memory_watch', 'adc', 'button'):
+            if self.file_job and name not in ('files_cancel', 'plot_clear', 'plot_port', 'plot_export', 'bus_clear', 'bus_capture', 'bus_export', 'memory', 'memory_watch', 'debug_watches', 'adc', 'button'):
                 raise RuntimeError('Wait for the file operation or cancel it before changing execution')
             reset = False
             clock_changed = False
-            if name == 'execution_mode':
+            if name == 'debug_watches':
+                self.debug_watches = tuple(message['regions'])
+            elif name == 'execution_mode':
                 mode = message['mode']
                 if mode not in ('normal', 'step'):
                     raise ValueError('Execution mode must be normal or step')
@@ -357,6 +375,7 @@ class Worker(QObject):
                             hashlib.sha256(image).hexdigest() != manifest.elf_sha256 or not manifest.current()):
                         raise ValueError('Build artifact or inputs changed before loading; rebuild first')
                 self.replace_simulation(project, image)
+                self.trace_address = None
                 self.loaded_source = message.get('source')
                 self.loaded_manifest = message.get('manifest')
                 self.loaded_name = str(message['path'])
@@ -372,6 +391,7 @@ class Worker(QObject):
                 preserve = message.get('preserve', False)
                 if preserve and project.target != self.sim.project.target:
                     raise ValueError('Changing boards requires a new simulation; previous firmware cannot be preserved')
+                trace_address = self.trace_address if preserve else None
                 if preserve:
                     if not self.sim.image:
                         image = None
@@ -383,13 +403,16 @@ class Worker(QObject):
                         image = self.sim.image
                 else:
                     self.check_flash_replacement(message)
-                    if project.target.native_id == 1 and not project.firmware and project.builtin != 'micropython':
+                    if message.get('trace_python') and project.builtin == 'micropython':
+                        image, trace_address = trace_profile(project.target)
+                    elif project.target.native_id == 1 and not project.firmware and project.builtin != 'micropython':
                         image = None
                     elif project.sdk_project:
                         image = project.resolve(project.firmware) if project.firmware and project.resolve(project.firmware).is_file() else None
                     else:
                         image = project.resolve(project.firmware) if project.firmware else demo.image(project.builtin, target=project.target)
                 self.replace_simulation(project, image)
+                self.trace_address = trace_address
                 if not preserve:
                     from ..sdk_projects import BuildManifest
                     self.loaded_manifest = BuildManifest.load(image, target=project.target, startup=project.startup) if isinstance(image, Path) else None

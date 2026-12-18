@@ -346,7 +346,8 @@ def test_gui_micropython_editor_execution_and_interrupt(app, board):
         wait_for(app, lambda: window.project.builtin == 'micropython' and not window.busy)
         window.editor.setPlainText('from machine import Pin\nPin(25, Pin.OUT).value(1)\nprint("GUI Python executed")\n')
         window.build_source()
-        wait_for(app, lambda: getattr(window, 'python_status', '') == 'finished', timeout=10)
+        # The M33 interpreter boots the A2 ROM and formats flash before the first upload.
+        wait_for(app, lambda: getattr(window, 'python_status', '') == 'finished', timeout=45 if board == 'pico2' else 10)
         assert 'GUI Python executed' in window.serial.toPlainText()
         assert window.state.pin(25).name == 'HIGH'
         assert not window.running

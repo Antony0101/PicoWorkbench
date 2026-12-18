@@ -24,8 +24,8 @@ WORKSPACES = {
         'Buttons on the circuit remain interactive; return to Circuit to change the design.\n\n'
         'F5 runs in Normal mode or advances one instruction in Step mode. F6 pauses both simulated cores and preserves their current state. F10 executes one machine instruction on the next runnable core. '
         'Step is not a C source-line step; sleeping cores can require virtual time to advance before an instruction runs.\n\n'
-        'Choose CPU0, Memory, I/O, PIO, DMA or Cores from the inspector selector. The lower tabs contain UART, logic analysis, plotting, bus exchanges and MicroPython files. '
-        'Ctrl+J toggles the lower output area.\n\n'
+        'Use Add widget to choose registers, memory, source, assembly or peripherals. Repeat to compare cores or addresses. Drag the dotted handle to reorder, or use the widget menu to move, duplicate, resize or remove. Choose Layout to start empty, switch presets, save or lock your dashboard. '
+        'Ctrl+J toggles Output tools.\n\n'
         'Playback speed changes how fast virtual time is presented relative to wall time. The simulator uses approximate functional timing, not hardware-accurate instruction cycles. '
         'Opening help or switching views does not reset the chip.'),
     'Info': ('Project information, build output and logs',
@@ -129,7 +129,7 @@ CONTROLS = {
         'Rebuild edited source before relying on source mapping.'),
     'memory': ('Memory address and inspection',
         'Enter the address of the first byte to inspect. The visible panel updates automatically. Use a 0x prefix for hexadecimal, for example 0x20000000 for the start of SRAM. '
-        'Plain digits are parsed as decimal. The display shows bytes and their addresses; it does not edit memory.\n\n'
+        'Plain digits are parsed as decimal. The chip inspector shows up to 128 bytes of SRAM or flash. Add a Memory widget to select another length or watch several ranges.\n\n'
         'SRAM starts at 0x20000000 and mapped flash at 0x10000000 on both boards. The last SRAM byte is 0x20041FFF on Pico or 0x20081FFF on Pico 2. '
         'Boot ROM access depends on the active startup mode and loaded ROM. Unsupported or unmapped regions produce a diagnostic.\n\n'
         'The visible memory panel refreshes automatically during execution and after each step, reset or load. '

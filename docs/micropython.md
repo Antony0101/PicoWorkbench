@@ -115,3 +115,16 @@ Primary sources: [MicroPython 1.26.1 RP2 port](https://github.com/micropython/mi
 [RP2 startup](https://github.com/micropython/micropython/blob/v1.26.1/ports/rp2/main.c),
 [UART REPL](https://github.com/micropython/micropython/blob/v1.26.1/ports/rp2/uart.c),
 and [LittleFS boot](https://github.com/micropython/micropython/blob/v1.26.1/ports/rp2/modules/_boot.py).
+
+## Optional Runner line tracing
+
+See [Runner dashboards](desktop.md#runner-dashboards) for activation.
+To rebuild both tracing assets using the same pinned dependencies and board
+configurations, run `.venv/bin/python tools/prepare_python_trace.py`.
+The builder verifies the source archives, copies MicroPython under
+`build/python-trace` and inserts a dispatch hook into the copy of `py/vm.c`.
+It records the SRAM symbol and UF2 digest for each target. The hook writes
+the line decoded from the current bytecode prelude for `<stdin>`, or zero
+for other filenames. The worker reads that word only during an acknowledged
+upload's execution. UART traffic is unchanged. These images have separate
+names and leave the standard bundled firmware intact.

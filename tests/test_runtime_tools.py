@@ -362,3 +362,24 @@ def test_install_driver_main_and_boot_from_exported_flash(python_sim):
         assert file_job(sim, 'read', '/main.py').value==main
     finally:
         sim.close()
+
+
+def test_cleanup_recovery_needs_fresh_prompt_and_stops_after_one_attempt():
+    from types import SimpleNamespace
+    sent = []
+    sim = SimpleNamespace(project=Project.micropython('pico2'), uart=sent.append,
+                          engine=SimpleNamespace(snapshot=lambda: SimpleNamespace(time_ns=100)))
+    job = FileJob(123, 'upload', '/write.py', data=b'x')
+    job.staged = job.cleaning = True
+    job._start(sim, job._cleanup())
+    job.transfer.phase = 'execute'
+    job.interrupt_sent = True
+    job.recovery_tail.extend(b'>>> ')
+    job.deadline_ns = -1
+    job.advance(sim)
+    job.consume(sim, [])
+    assert job.recovering and not job.interrupt_sent
+    job.advance(sim)
+    assert sent == [b'\x03\x02']
+    job.consume(sim, [SimpleNamespace(kind=2, source=0, value=c) for c in b'>>> '])
+    assert job.done and not job.result().ok and job.stage in job.result().error

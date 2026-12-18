@@ -6,7 +6,6 @@ import pytest
 os.environ.setdefault('QT_QPA_PLATFORM', 'offscreen')
 pytest.importorskip('PySide6')
 from PySide6.QtCore import QSettings
-from PySide6.QtTest import QTest
 from PySide6.QtWidgets import QApplication, QMessageBox
 
 from rp2040_sim import demo
@@ -26,7 +25,8 @@ def app():
 def wait(app, condition, timeout=120):
     end=time.monotonic()+timeout
     while not condition():
-        app.processEvents(); QTest.qWait(5)
+        app.processEvents()
+        time.sleep(.005)  # Release the GIL for the firmware worker between event pumps.
         assert time.monotonic()<end, 'GUI runtime check timed out'
 
 
@@ -163,7 +163,9 @@ def test_real_files_panel_editor_revision_and_source_identity(app, tmp_path, mon
         assert panel.connected
         source=b'print("device file")\n'
         panel.start('upload', '/script.py', data=source)
-        wait(app, lambda: panel.pending is None and not window.files_busy and not panel.refresh_pending)
+        # Includes staging, LittleFS commit and a separate directory listing.
+        wait(app, lambda: panel.pending is None and not window.files_busy and not panel.refresh_pending,
+             timeout=240 if board == 'pico2' else 120)
         assert window.loaded_source is None
         item=next(panel.tree.topLevelItem(i) for i in range(panel.tree.topLevelItemCount())
                   if panel.tree.topLevelItem(i).text(0)=='script.py')

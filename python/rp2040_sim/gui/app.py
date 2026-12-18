@@ -10,7 +10,7 @@ from PySide6.QtWidgets import (
     QApplication, QComboBox, QFileDialog, QHBoxLayout, QHeaderView,
     QLabel, QLineEdit, QMainWindow, QPlainTextEdit, QPushButton, QSplitter,
     QTabWidget, QTableWidget, QTableWidgetItem, QToolBar, QVBoxLayout, QWidget, QSlider, QSpinBox,
-    QScrollArea, QCheckBox, QListWidget, QTabBar, QSizePolicy, QMenuBar, QStackedWidget, QToolButton,
+    QScrollArea, QCheckBox, QListWidget, QTabBar, QSizePolicy, QMenuBar, QMenu, QStackedWidget, QToolButton,
 )
 
 from .. import demo
@@ -298,6 +298,11 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         view_menu.addAction(self.action('Reset layout', self.reset_layout))
         view_menu.addAction(self.action('Larger editor text', lambda: self.set_editor_font(self.editor.font().pointSize() + 1)))
         view_menu.addAction(self.action('Smaller editor text', lambda: self.set_editor_font(self.editor.font().pointSize() - 1)))
+        view_menu.addSeparator()
+        view_menu.addAction(self.action('Appearance…', lambda: self.dashboard.appearance()))
+        for title, shortcut, delta in [('Larger interface', 'Ctrl++', 1), ('Smaller interface', 'Ctrl+-', -1), ('Reset interface scale', 'Ctrl+0', 0)]:
+            view_menu.addAction(self.action(title, lambda checked=False, d=delta: self.dashboard.apply_appearance(
+                self.dashboard.font_px+d if d else 13, self.dashboard.data_pt+d if d else 10), shortcut))
         run_menu = self.main_menu.addMenu('Run')
         help_menu = self.main_menu.addMenu('Help')
         help_menu.addAction(self.action('Pico SDK setup…', self.show_sdk_setup))
@@ -346,6 +351,11 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         run_menu.addActions([self.normal_mode_action, self.step_mode_action])
         run_menu.addSeparator()
         run_menu.addActions([self.build_action, self.cancel_action, self.apply_action])
+        self.trace_action = self.action('Load Python tracing firmware…', self.load_trace_profile)
+        run_menu.addAction(self.trace_action)
+        toolbar.addAction(self.build_action)
+        toolbar.widgetForAction(self.run_action).setObjectName('runnerPrimary')
+        self.build_action.changed.connect(lambda: self.dashboard.redraw() if hasattr(self, 'dashboard') else None)
         self.code_toolbar = QToolBar('Code controls')
         self.code_toolbar.setMovable(False)
         self.code_toolbar.addActions([self.build_action, self.cancel_action])
@@ -446,6 +456,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.scene.set_project(self.project)
         self.view = CircuitView(self.scene)
         self.runner_view = CircuitView(self.scene)
+        self.runner_view.setInteractive(False)
         self.runner_view.setAccessibleName('Live circuit; wiring and component positions are read-only')
         self.scene.connect_requested.connect(self.add_wire)
         self.scene.button.connect(lambda key, down: self.send("button", id=key, pressed=down))
@@ -645,10 +656,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         live_layout = QVBoxLayout(live)
         live_layout.setContentsMargins(0, 0, 0, 0)
         live_header = QHBoxLayout()
-        live_title = QLabel('LIVE CIRCUIT')
-        live_title.setObjectName('sectionTitle')
-        live_header.addWidget(live_title)
-        live_header.addWidget(QLabel('Read-only layout · buttons remain interactive'))
+        live_header.addWidget(QLabel('  Read-only wiring · interactive inputs'))
         live_header.addStretch()
         live_fit = QPushButton('Fit circuit')
         live_fit.clicked.connect(self.runner_view.fit_canvas)
@@ -658,8 +666,6 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         set_help(self.view, *WORKSPACES['Circuit'])
         set_help(self.runner_view, *WORKSPACES['Runner'])
         set_help(live_fit, 'Fit live circuit', 'Show the complete live circuit in the available view. This changes zoom and pan only; it does not reset execution or modify wiring.')
-        self.top_splitter = top = QSplitter(Qt.Orientation.Horizontal)
-        top.addWidget(live)
         self.inspector_panel = QWidget()
         panel_layout = QVBoxLayout(self.inspector_panel)
         panel_layout.setContentsMargins(0, 0, 0, 0)
@@ -673,9 +679,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         scroll.setMinimumSize(270, 100)
         scroll.setWidget(inspector)
         panel_layout.addWidget(scroll)
-        top.addWidget(self.inspector_panel)
         self.inspector_action.setChecked(True)
-        top.setSizes([1040, 350])
 
         self.tabs = QTabWidget()
         self.editor = SourceEditor()
@@ -692,7 +696,18 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.serial.setReadOnly(True)
         self.serial.setMaximumBlockCount(5000)
         self.serial.setFont(QFont("monospace", 11))
+        self.serial_uart = QComboBox()
+        self.serial_uart.addItems(['UART0', 'UART1 · monitor'])
+        self.serial_uart.setAccessibleName('Serial port')
+        self.serial_aux = QPlainTextEdit()
+        self.serial_aux.setReadOnly(True)
+        self.serial_aux.setMaximumBlockCount(5000)
+        self.serial_aux.setProperty('debugText', True)
+        self.serial_aux.hide()
+        self.serial_uart.currentIndexChanged.connect(self.change_serial_port)
+        serial_layout.addWidget(self.serial_uart)
         serial_layout.addWidget(self.serial)
+        serial_layout.addWidget(self.serial_aux)
         set_help(serial, *CONTROLS['serial'])
         set_help(self.serial, *CONTROLS['serial'])
         send_row = QHBoxLayout()
@@ -740,11 +755,9 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         from .files import FilesPanel
         self.files_panel = FilesPanel(self)
         self.tabs.addTab(self.files_panel, 'Pico files')
-        self.vertical = vertical = QSplitter(Qt.Orientation.Vertical)
-        vertical.addWidget(top)
-        vertical.addWidget(self.tabs)
-        vertical.setStretchFactor(0, 1)
-        vertical.setSizes([500, 220])
+        from .dashboard import Dashboard
+        self.dashboard = Dashboard(self, live)
+        self.top_splitter = self.dashboard
         self.editor_area = QSplitter(Qt.Orientation.Vertical)
         self.editor_area.addWidget(self.editor_pane)
         self.workspace_stack = QStackedWidget()
@@ -762,13 +775,26 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         runner_layout.setContentsMargins(0, 0, 0, 0)
         runner_layout.setSpacing(0)
         runner_controls = QWidget()
-        runner_controls_layout = QHBoxLayout(runner_controls)
+        self.runner_controls_layout = runner_controls_layout = QHBoxLayout(runner_controls)
         runner_controls_layout.setContentsMargins(0, 0, 0, 0)
         runner_controls_layout.setSpacing(0)
         runner_controls_layout.addWidget(toolbar)
         runner_controls_layout.addWidget(execution, 1)
+        self.add_widget_button = QPushButton('+  Add widget')
+        self.add_widget_button.setObjectName('primaryButton')
+        self.add_widget_button.clicked.connect(self.dashboard.library)
+        set_help(self.add_widget_button, 'Add a widget', 'Search for a tool and press Enter. Add multiple memory or register widgets to follow several addresses or both cores. Drag the handle to reorder or use the widget menu.')
+        self.layout_button = QPushButton('Layout')
+        self.layout_button.setMenu(QMenu(self.layout_button))
+        set_help(self.layout_button, 'Runner layout', 'Switch between presets, lock your arrangement or save it under a name for reuse. Export a layout to share widget settings without sharing source, memory or execution state.')
+        self.layout_button.menu().aboutToShow.connect(self.dashboard.layout_menu)
+        runner_controls_layout.addWidget(self.add_widget_button)
+        runner_controls_layout.addSpacing(8)
+        runner_controls_layout.addWidget(self.layout_button)
+        runner_controls_layout.addSpacing(10)
         runner_layout.addWidget(runner_controls)
-        runner_layout.addWidget(vertical, 1)
+        runner_layout.addWidget(self.dashboard, 1)
+        self.advanced_action.toggled.connect(self.fit_runner_controls)
         self.workspace_stack.addWidget(self.runner_page)
         self.info_page = QWidget()
         info_layout = QVBoxLayout(self.info_page)
@@ -834,6 +860,22 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         help_menu.insertAction(help_menu.actions()[0], self.context_help_action)
         self.setup_action_help()
         QTimer.singleShot(100, self.view.fit_canvas)
+
+    def resizeEvent(self, event):
+        super().resizeEvent(event)
+        if hasattr(self, 'runner_controls_layout'):
+            self.fit_runner_controls()
+
+    def fit_runner_controls(self):
+        row = self.runner_controls_layout
+        playback = self.execution_toolbar
+        narrow = self.width() < 86 * self.dashboard.font_px or self.advanced_action.isChecked()
+        if narrow and row.indexOf(playback) >= 0:
+            row.removeWidget(playback)
+            self.runner_page.layout().insertWidget(1, playback)
+        elif not narrow and row.indexOf(playback) < 0:
+            self.runner_page.layout().removeWidget(playback)
+            row.insertWidget(1, playback, 1)
 
     def output_context_menu(self, editor, position):
         actions = ([*self.editor_pane.actions, self.build_action, self.cancel_action] if editor is self.editor else
@@ -935,6 +977,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
             self.break_list.setText("No breakpoints")
         if packet["reset"]:
             self.serial.clear()
+            self.serial_aux.clear()
             for slider, label, channel in self.adc_sliders:
                 slider.blockSignals(True)
                 slider.setValue(0)
@@ -977,13 +1020,18 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                 self.pwm_table.item(i, column).setText(text if state.pwm_available else 'Unavailable')
         location = self.symbols.location(state.registers[15]) if self.symbols else None
         mapped = location and self.source_matches(location.file)
-        self.location_label.setText(f"{location.file}:{location.line}" if mapped else f"PC 0x{state.registers[15]:08x} · source unavailable")
+        self.location_label.setText(f"{Path(location.file).name}:{location.line}" if mapped else f"PC 0x{state.registers[15]:08x} · source unavailable")
         self.editor.set_execution(location.line if mapped else 0)
         text = "".join(chr(e.value) for e in packet["events"] if e.kind == 2 and e.source == 0)
         if text:
             from PySide6.QtGui import QTextCursor
             self.serial.moveCursor(QTextCursor.MoveOperation.End)
             self.serial.insertPlainText(text)
+        auxiliary = ''.join(chr(e.value) for e in packet['events'] if e.kind == 2 and e.source == 1)
+        if auxiliary:
+            from PySide6.QtGui import QTextCursor
+            self.serial_aux.moveCursor(QTextCursor.MoveOperation.End)
+            self.serial_aux.insertPlainText(auxiliary)
         self.waveform.feed(state, packet["events"], packet["reset"])
         self.plotter.display(packet)
         self.bus_inspector.display(packet)
@@ -1002,6 +1050,12 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                             f'{profile.display_name} · circuit/source editing · execution requires Phase 2')
         self.inspect_port(self.endpoint_choice.currentText())
         self.update_actions()
+        self.dashboard.display(packet)
+
+    def change_serial_port(self, index):
+        for widget in (self.serial, self.serial_input, self.serial_send_button):
+            widget.setVisible(index == 0)
+        self.serial_aux.setVisible(index == 1)
 
     @Slot(str)
     def error(self, message):
@@ -1020,6 +1074,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
 
     def _read_symbols(self, path):
         self.symbols = None
+        QTimer.singleShot(0, self.dashboard.redraw)
         if not self.project.target.execution_supported:
             return
         if not path and (self.project.sdk_project or not self.project.builtin):

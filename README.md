@@ -112,8 +112,8 @@ for conflict handling and the distinction between host and device files.
 ## Try your first circuit
 
 1. Launch the GUI and press **F5 / Run**. The bundled LED example starts blinking.
-2. Hold the circuit's button to make the LED blink faster; release it to slow down.
-3. In **Runner**, choose **Logic analyzer** in the output area to inspect GPIO25.
+2. Choose **Layout → Circuit monitoring**. Hold the circuit button to make the LED blink faster and release it to slow down.
+3. Scroll down to **Logic analyzer** to inspect GPIO25.
 4. Press **F6 / Pause**, then choose **Circuit** before editing. Right-click to add components
    or click two ports to wire them; use **Apply circuit + Reset** to apply wiring.
 5. Save all project files with **Ctrl+S**. Choose a folder for the circuit,
@@ -130,6 +130,20 @@ Runner contains a read-only live circuit, execution controls and inspectors;
 Info contains project details and build logs. **Ctrl+Alt+1–4** switches views.
 **Ctrl+J** opens or toggles Runner output. Use **↗** or **View → Panels** to open a tool in another window;
 close that window to dock it back. **View → Reset layout** restores the defaults.
+
+### Build a debugging dashboard
+
+Open **Runner → Layout → Multicore** for two register banks, two assembly
+views, both stacks and shared SRAM. For just GPIO or DMA, start with
+**Layout → Empty** and click **Add widget**. A single widget fills the page.
+Use **⋮ → Duplicate** on a memory viewer to watch another address. **F10**
+refreshes all inspectors together. Drag the dotted handle to reorder widgets
+and the bottom-right grip to resize. **View → Appearance** adjusts font sizes.
+
+![PicoWorkbench Runner stepping through a C program](docs/images/runner.png)
+
+See [Runner layouts and live source tracking](docs/desktop.md#runner-dashboards)
+for saved layouts, assembly, C and optional MicroPython tracing.
 
 Click **?** beside a form or tool for an explanation, examples and useful details.
 Focus a control and press **F1** for its help; the question mark beside the view

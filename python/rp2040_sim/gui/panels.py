@@ -257,7 +257,8 @@ class PanelManager(QObject):
         # Some owned panels keep their application owner as a ``window``
         # attribute. Call the Qt method without that Python attribute lookup.
         top = QWidget.window(widget)
-        return top is self.window or any(p.host is top for p in self.panels.values())
+        return (top is self.window or any(p.host is top for p in self.panels.values())
+                or any(c.host is top for c in self.window.dashboard.cards))
 
     def detach(self, key):
         panel = self.panels.get(key)
@@ -265,6 +266,10 @@ class PanelManager(QObject):
             return
         if panel.host is not None:
             self.reveal(key)
+            return
+        card = self.card_for(panel)
+        if card:
+            card.detach()
             return
         size = panel.widget.size().expandedTo(panel.widget.minimumSizeHint())
         default = QSize(720, 500) if key == 'editor' else (
@@ -286,10 +291,16 @@ class PanelManager(QObject):
         if not self.restoring:
             self.reveal(key)
 
+    def card_for(self, panel):
+        return next((c for c in self.window.dashboard.cards if c.body is panel.widget), None)
+
     def dock(self, key, *, reveal=True):
         panel = self.panels.get(key)
         if panel is None or self.stopping:
             return
+        card = self.card_for(panel)
+        if card and card.host:
+            card.dock()
         if panel.host is not None:
             host = panel.host
             panel.geometry = host.saveGeometry()
@@ -306,6 +317,9 @@ class PanelManager(QObject):
             self.reveal(key)
 
     def dock_all(self):
+        for card in self.window.dashboard.cards:
+            if card.host:
+                card.dock()
         for key in self.panels:
             self.dock(key, reveal=False)
         self.refresh()
@@ -332,14 +346,21 @@ class PanelManager(QObject):
         else:
             destination = {'editor': 'Code', 'circuit': 'Circuit', 'inspector': 'Runner',
                            'output': 'Runner', 'info': 'Info'}[panel.home.group]
-            w.select_workspace(destination)
-            if panel.home.group == 'inspector':
-                w.inspector_action.setChecked(True)
-            elif panel.home.group == 'output':
-                w.output_action.setChecked(True)
-            panel.home.select(panel)
+            card = self.card_for(panel)
+            if not card or not card.host:
+                w.select_workspace(destination)
+            if card:
+                card.spec['collapsed'] = False
+                w.dashboard.maximized = None
+                w.dashboard.reflow()
+                w.dashboard.focus_card(card)
+            else:
+                if panel.home.group in ('inspector', 'output'):
+                    kind = 'tools' if panel.home.group == 'inspector' else 'output'
+                    w.dashboard.add(kind)
+                panel.home.select(panel)
             self.refresh()
-            if focus:
+            if focus and not (card and card.host):
                 self.show_main()
         if focus:
             target = w.editor if key == 'editor' else panel.widget
@@ -359,8 +380,8 @@ class PanelManager(QObject):
         self.properties_home.slot.setVisible(w.current_workspace == 'Circuit' and self.panels['properties'].host is None)
         w.inspector_action.setEnabled(w.inspector.count() > 0)
         w.output_action.setEnabled(w.tabs.count() > 0)
-        w.inspector_panel.setVisible(runner and w.inspector.count() > 0 and w.inspector_action.isChecked())
-        output = runner and w.tabs.count() > 0 and w.output_action.isChecked()
+        w.inspector_panel.setVisible((runner or bool(getattr(w.dashboard.find('tools'), 'host', None))) and w.inspector.count() > 0 and w.inspector_action.isChecked())
+        output = (runner or bool(getattr(w.dashboard.find('output'), 'host', None))) and w.tabs.count() > 0 and w.output_action.isChecked()
         w.tabs.setVisible(output)
         w.editor_area.setVisible(code)
         w.assistance.activate(code or floating_editor)

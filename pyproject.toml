@@ -13,7 +13,7 @@ license-files = ["LICENSE", "THIRD_PARTY_NOTICES.md"]
 dependencies = ["cffi>=1.17,<3", "unicorn==2.1.4", "pyelftools>=0.31,<1"]
 
 [project.optional-dependencies]
-gui = ["PySide6-Essentials>=6.8,<7"]
+gui = ["PySide6-Essentials>=6.8,<7", "capstone>=5,<6"]
 dev = ["pytest>=8,<10", "cmake>=3.25,<5"]
 
 [project.scripts]

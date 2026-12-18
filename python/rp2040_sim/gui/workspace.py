@@ -41,6 +41,7 @@ class Workspace:
         self.view.setAccessibleName('Logical GPIO circuit canvas')
         self.view.setAccessibleDescription('Use the Properties inspector for keyboard selection, wiring and component settings.')
         self.editor.setAccessibleDescription('F9 toggles a mapped C breakpoint. Source changes require Build and Load, or Run Python.')
+        self.dashboard.setup()
         self.restore_preferences()
         self.refresh_properties()
 
@@ -276,6 +277,7 @@ class Workspace:
         self.workspace_stack.setCurrentIndex(('Circuit', 'Code', 'Runner', 'Info').index(name))
         self.update_workspace_help(name)
         self.scene.set_editable(name == 'Circuit')
+        self.runner_view.setInteractive(name != 'Circuit')
         self.top_splitter.setVisible(name == 'Runner')
         if name == 'Code':
             if not tabs_focused and self.panels.panels['editor'].host is None:
@@ -295,6 +297,12 @@ class Workspace:
         if self.current_workspace != 'Runner':
             self.select_workspace('Runner')
             (self.output_action if group == 'output' else self.inspector_action).setChecked(True)
+        action = self.output_action if group == 'output' else self.inspector_action
+        kind = 'output' if group == 'output' else 'tools'
+        if action.isChecked():
+            self.dashboard.add(kind)
+        elif self.dashboard.find(kind):
+            self.dashboard.remove(self.dashboard.find(kind))
         self.panels.refresh()
 
     def show_guide(self):
@@ -312,7 +320,7 @@ class Workspace:
                 geometry = self.settings.value('geometry')
                 if geometry is not None:
                     self.restoreGeometry(geometry)
-                for key, splitter in [('vertical', self.vertical), ('horizontal', self.top_splitter), ('circuit_splitter', self.circuit_splitter)]:
+                for key, splitter in [('circuit_splitter', self.circuit_splitter)]:
                     state = self.settings.value(key)
                     if state is not None:
                         splitter.restoreState(state)
@@ -342,7 +350,6 @@ class Workspace:
 
     def save_preferences(self):
         for key, value in {'version':2, 'geometry':self.saveGeometry(),
-            'vertical':self.vertical.saveState(), 'horizontal':self.top_splitter.saveState(),
             'circuit_splitter':self.circuit_splitter.saveState(),
             'inspector':self.inspector_action.isChecked(), 'output':self.output_action.isChecked(),
             'advanced':self.advanced_action.isChecked(), 'guide':not self.guide.isHidden(),
@@ -354,11 +361,14 @@ class Workspace:
             'runtime/bus_filter':self.bus_inspector.filter.text()}.items():
             self.settings.setValue(key, value)
         self.settings.setValue('workspace', self.current_workspace)
+        self.dashboard.save()
         self.panels.save(self.settings)
         self.settings.sync()
 
     def reset_layout(self):
         self.panels.dock_all()
+        from .dashboard_layout import preset
+        self.dashboard.load(preset(self.dashboard.default))
         self.inspector_action.setChecked(True)
         self.output_action.setChecked(True)
         self.advanced_action.setChecked(False)

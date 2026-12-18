@@ -38,7 +38,7 @@ class FilesPanel(QWidget):
         layout.setContentsMargins(4, 4, 4, 4)
         connect = QHBoxLayout()
         self.connect_button = QPushButton('Boot/connect to REPL')
-        self.connect_button.clicked.connect(lambda: window.send('files_connect'))
+        self.connect_button.clicked.connect(self.connect_device)
         set_help(self.connect_button, 'Boot or connect to the MicroPython prompt',
             'Boot or connect to the bundled MicroPython UART interpreter and confirm that its REPL prompt is idle. '
             'Use this before file operations. If an existing program or saved main.py is running, click Interrupt Python first. '
@@ -142,6 +142,10 @@ class FilesPanel(QWidget):
         self.status.setWordWrap(True)
         layout.addWidget(self.status)
 
+    def connect_device(self):
+        self.refresh_pending = True
+        self.window.send('files_connect')
+
     def display(self, packet):
         stepping = packet.get('execution_mode') == 'step'
         self.python = self.window.project.builtin == 'micropython'
@@ -149,6 +153,7 @@ class FilesPanel(QWidget):
         self.active = packet.get('files_busy', False) or self.pending is not None
         if packet.get('reset'):
             self.seen_idle = False
+            self.refresh_pending = False
             self.tree.clear()
         enabled = self.connected and not self.active and not self.window.busy and not self.window.circuit_pending and not stepping
         for button in [*self.actions.values(), self.up, self.refresh_button, self.path]:
@@ -173,7 +178,11 @@ class FilesPanel(QWidget):
             self.status.setText('Transferring through the interpreter; virtual time advances.')
         elif not self.connected:
             self.status.setText('Program running or REPL unconfirmed. Boot/connect, or Interrupt Python first.')
-        if enabled and self.isVisible() and (self.refresh_pending or not self.seen_idle):
+        # A dashboard can keep this tool visible while a script finishes.
+        # Only an explicit connect or filesystem operation may claim the REPL.
+        if enabled and not self.active and not self.seen_idle:
+            self.status.setText('Connected. Refresh to list device files.')
+        if enabled and self.isVisible() and self.refresh_pending:
             self.seen_idle = True
             self.refresh_pending = False
             self.refresh()
@@ -211,6 +220,7 @@ class FilesPanel(QWidget):
             self.refresh_pending = True
 
     def refresh(self):
+        self.seen_idle = True
         def listed(result):
             self.tree.clear()
             self.path.setText(result.path)

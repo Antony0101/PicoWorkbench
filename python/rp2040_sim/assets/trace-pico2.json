@@ -1,0 +1,8 @@
+{
+  "board": "pico2",
+  "version": "1.26.1",
+  "address": 536876864,
+  "compiler": "arm-none-eabi-gcc (Arch Repository) 16.2.0",
+  "vm_sha256": "21fcae90954134e51c4d6949eede74ae2262a556914779f93b55c7e2d8049adb",
+  "sha256": "a18d30cad505f02ca96cb7034f4a0d7ce11e4652c7ad4657a9cac96c3b75542c"
+}

@@ -115,8 +115,7 @@ the newer source. Undoing to the built source makes those locations usable again
 The loaded firmware remains associated with exactly the text that built it.
 Editing during a build does not replace the newer source with its snapshot.
 Execution and source-breakpoint markers require a match with loaded C debug
-information. F10 still steps one machine instruction; Python line debugging is
-unavailable. API stubs describe MicroPython interfaces, not simulated hardware
+information. F10 steps one machine instruction. The [Runner tracing profile](micropython.md#optional-runner-line-tracing) can display Python execution lines. Python source breakpoints remain unavailable. API stubs describe MicroPython interfaces, not simulated hardware
 coverage; see [MicroPython compatibility](micropython.md).
 
 ## Validation

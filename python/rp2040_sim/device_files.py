@@ -148,7 +148,9 @@ class FileJob:
     def _start(self, simulation, body):
         self.transfer = PythonTransfer(self.helper(body), ready=True, interrupt=False,
                                        byte_cycles=100, minimum_period_ns=10000)
-        self.deadline_wall = monotonic() + 30
+        # LittleFS commits on the M33 can take over 30 host seconds even
+        # with normal guest progress. Keep the virtual-time limit unchanged.
+        self.deadline_wall = monotonic() + (90 if simulation.project.board == 'pico2' else 30)
         self.deadline_ns = simulation.engine.snapshot().time_ns + 5_000_000_000
 
     def advance(self, simulation):
@@ -170,6 +172,8 @@ class FileJob:
                 raw_owned = self.transfer.phase not in ('boot', 'enter')
                 if raw_owned:
                     self.recovering = True
+                    self.interrupt_sent = False
+                    self.recovery_tail.clear()
                     self.transfer.phase = 'recover'
                     self.transfer.pending.clear()
                     self.deadline_wall = monotonic() + 5
@@ -190,7 +194,11 @@ class FileJob:
                 if self.recovery_tail.endswith(b'>>> '):
                     self.recovering = False
                     self.transfer = None
-                    if self.staged:
+                    if self.cleaning:
+                        # A failed cleanup must not schedule itself again.
+                        self.error += '; check the staged file manually: ' + self.stage
+                        self.finish()
+                    elif self.staged:
                         self.cleaning = True
                         self._start(simulation, self._cleanup())
                     else:

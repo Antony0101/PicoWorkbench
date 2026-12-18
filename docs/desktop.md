@@ -22,8 +22,7 @@ Each view has its own controls and uses the same project and simulation session.
 - **View** restores hidden panels, resets the layout, changes editor text size and
   exposes Advanced controls for the functional CPU clock and instruction limits.
 
-The runtime output panel sits below the Runner circuit; Ctrl+J opens Runner or
-toggles that panel while already there. C builds keep Code available; their output
+Ctrl+J opens Runner or toggles the Output tools widget. C builds keep Code available; their output
 appears in Info. F5 opens Runner and runs in Normal mode or advances one
 instruction in Step mode. See the [code editor guide](editor.md)
 for editing shortcuts, find/replace, code assistance and Problems.
@@ -55,7 +54,61 @@ execution. Memory reads use debug peeks and do not consume FIFO/register data.
 
 ![Circuit workspace on Linux](images/desktop.png)
 
-![Runner with a live circuit, CPU inspector and logic analyzer](images/runner.png)
+## Runner dashboards
+
+**Layout → Empty** starts a blank dashboard. Select **Add widget**, search
+by name and press Enter. Add the same inspector again to compare different
+addresses, pins, DMA channels or CPU cores. A single widget fills the workspace.
+More widgets form a scrolling grid of one to three columns depending on window
+width. The toolbar stays at the top. Click a table or text area to scroll its
+contents. The circuit uses Ctrl+wheel to zoom.
+
+- **Layout → Multicore** shows Core 0 and Core 1 side by side on wide screens.
+  Each CPU, source, assembly or stack widget can independently follow a core.
+  **Follow CPU** shows the most recently executed core. The scheduler still
+  chooses which runnable core advances on F10.
+- **Layout → GPIO monitoring** fills the screen with pin levels. Use the
+  filter to select pins such as `0, 4-7, 25`. DMA and PWM use the same filter
+  syntax for channels and slices. **DMA & PIO** also includes two independent
+  memory ranges. Set them to the addresses used by your transfer.
+- **Memory** accepts decimal and hexadecimal addresses. Choose Fixed, SP, PC
+  or Stack and a length from 16 bytes to 4 KiB. Values use little-endian order.
+  Stack centers on SP within SRAM. MMIO peeks read one aligned word. Amber
+  highlights changes between snapshots. Running samples can span many instructions.
+- **Assembly** decodes Thumb starting at PC. Uncheck Follow PC to type an
+  even address. Hover for raw bytes or double-click a row to toggle a breakpoint.
+  Unsupported encodings display raw bytes. Use **Build + Load** to get C line
+  information for bundled examples. The read-only source view follows the
+  loaded build. External edits require rebuilding. SDK source previews require
+  a matching build manifest. Optimized C can map many instructions to one line.
+- **MicroPython** shows uploaded source and exception locations. In a
+  MicroPython project, choose **Run → Load Python tracing firmware** and
+  confirm the reset. Use **Normal mode → F7** to upload. The source widget
+  samples the latest bytecode line of the uploaded script. Short lines can
+  pass between updates. Imported files and native code do not have separate
+  live mappings. Tracing adds guest instructions and changes timing. F10
+  continues to step an ARM instruction. Reload project firmware from Run
+  or reopen the project to return to the normal profile. Export any modified
+  simulated flash before replacing firmware. Use **Refresh** in Pico files
+  when the REPL is already connected.
+- **Output tools** and **Chip inspector** retain the original tabbed tools.
+  Serial, plotter, ADC and Pico files move out of their groups when added
+  separately. Removing the widget returns the tool to its group. UART0
+  supports input and UART1 is a monitor.
+
+Drag the dotted header grip to move a widget, drag the lower corner to resize,
+or use **⋮** for keyboard-accessible sizing, movement, duplication and removal.
+The diagonal arrow opens a separate window. Closing it docks the widget.
+**Layout → Lock layout** protects against accidental moves. Project layouts
+are remembered in desktop settings. Save a named layout for reuse, or import
+and export layouts as JSON. Layout files contain widget settings and addresses,
+without program source, simulated memory or execution state.
+
+**View → Appearance** controls the interface font, debugger font and compact
+spacing. Ctrl++, Ctrl+- and Ctrl+0 change or reset the scale independently of
+the code editor.
+
+![Runner with synchronized source, instructions and registers](images/runner.png)
 
 ## Help for forms and controls
 

@@ -361,7 +361,7 @@ class CircuitView(QGraphicsView):
         point = self.mapToScene(position)
         menu = QMenu(self)
         item = self.itemAt(position)
-        if not scene.editable:
+        if not self.isInteractive() or not scene.editable:
             if isinstance(item, Port):
                 copy_action(menu, 'Copy port name', item.endpoint)
             menu.addAction('Fit circuit', self.fit_canvas)
@@ -442,7 +442,7 @@ class CircuitView(QGraphicsView):
             super().wheelEvent(event)
 
     def keyPressEvent(self, event):
-        if not self.scene().editable:
+        if not self.isInteractive() or not self.scene().editable:
             super().keyPressEvent(event)
         elif event.key() in (Qt.Key.Key_Delete, Qt.Key.Key_Backspace):
             self.delete_requested.emit()
