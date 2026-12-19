@@ -10,6 +10,7 @@ from ..controller import Simulation
 from ..engine import Stop
 from .. import demo
 from ..repl import PythonTransfer
+from ..sdcard import INSPECTION
 from ..capture import SerialPlot
 from ..device_files import FileJob, FileResult
 from .debug_data import python_location, read_regions, trace_profile
@@ -23,6 +24,7 @@ class Worker(QObject):
     finished = Signal()
     acknowledged = Signal(object)
     file_result = Signal(object)
+    sd_result = Signal(object)
 
     def __init__(self, wall_clock=monotonic_ns):
         super().__init__()
@@ -187,7 +189,8 @@ class Worker(QObject):
                     memory['data'] = self.sim.engine.peek(address, length)
                 except (RuntimeError, ValueError) as error:
                     memory['error'] = str(error)
-            self.updated.emit({"plot": plot_data, "plot_epoch": self.plot_epoch,
+            self.updated.emit({"cards": {key: card.info() for key, card in self.sim.cards.items()},
+                               "plot": plot_data, "plot_epoch": self.plot_epoch,
                                "memory_watch": memory,
                                "python_idle": self.python_idle,
                                "files_busy": self.file_job is not None,
@@ -294,6 +297,9 @@ class Worker(QObject):
                 return
             if self.sim is None:
                 raise RuntimeError("Simulation engine is not initialized")
+            if name == 'sd':
+                self.sd_command(message)
+                return
             if self.execution_mode == 'step' and name in ('python','interrupt_python','files_connect','files','run_instructions'):
                 raise RuntimeError('Select Normal mode for Python transfers, device files or continuous instruction runs')
             if name in ('python','interrupt_python','files_connect','files') and self.sim.project.builtin != 'micropython':
@@ -541,6 +547,29 @@ class Worker(QObject):
             self.failed.emit(str(error))
             if 'request' in message:
                 self.acknowledged.emit({'request': message['request'], 'ok': False, 'error': str(error)})
+
+    def sd_command(self, message):
+        """Serialize SD reads and edits with firmware. Never pause on a file error."""
+        action = message['action']
+        fields = message.get('fields', {})
+        response = dict(ticket=message['ticket'], action=action)
+        try:
+            card = self.sim.cards.get(message['card'])
+            if card is None or card.media.token != message['token']:
+                raise ValueError('The selected card has changed')
+            if action in ('download', 'export', 'export_sector'):
+                if any(c.media.path.resolve() == fields['host'].resolve() for c in self.sim.cards.values()):
+                    raise ValueError('Cannot overwrite an active SD image')
+            editing = action not in INSPECTION
+            if editing and card.media.revision != message['revision']:
+                raise ValueError('The card changed. Refresh before editing.')
+            card.time = self.sim.engine.snapshot().time_ns
+            response['data'] = card.manage(action, **fields)
+            if editing:
+                self.publish()
+        except Exception as error:
+            response['error'] = str(error)
+        self.sd_result.emit(response)
 
     def flash_hash(self):
         if not self.sim.image:

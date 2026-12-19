@@ -14,6 +14,10 @@ def fingerprint(project, source=None, *, circuit=False):
                 "clock": project.clock_hz, "startup": project.startup,
                 "target": project.target.identity,
                 "bootrom": str(project.resolve(project.bootrom)) if project.bootrom else ""}
+        for c, entry in zip(project.components, data['components']):
+            if c.sd:
+                # Save As relocates the backing file without changing the physical card.
+                entry['sd']['image'] = c.sd.media.token
     else:
         data.pop("path")
         data["source_text"] = source

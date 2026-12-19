@@ -60,6 +60,9 @@ COMPONENTS = {
                    'Connect sda and scl to the GPIOs configured by your firmware; the bundled workbench uses GP4 and GP5 for I²C0.\n\n'
                    'The default 7-bit device address is 0x48. Change it in Component details and use the same address in firmware. '
                    'Runner → Bus inspector shows requests, replies and missing-device acknowledgments.'),
+    'sdcard': ('SD Card (SPI)', 'Connect MOSI to GP19, MISO to GP16, SCK to GP18 and CS to GP17 for SPI0. Use a separate active-low SIO output for each card.\n\n'
+               'Choose capacity in Component details. Apply the circuit, then open Runner → Add widget → SD Card. Eject to format or import an image, then insert it before running firmware. '
+               'Use raw sectors without formatting. Ctrl+S stores an independent image in the project storage folder.'),
     'spi_loopback': ('SPI loopback', 'A virtual SPI device returns the bytes transmitted to it. Wire mosi, miso, sck and cs to the controller pins used by your firmware. '
                      'The bundled workbench uses GP19, GP16, GP18 and GP17 respectively.\n\n'
                      'Use it to test SPI transfer code, then examine the exchanged bytes in Runner → Bus inspector. '

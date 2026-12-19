@@ -1,0 +1,42 @@
+{
+  "schema": 2,
+  "board": "pico",
+  "arm_profile": "rp2040-arm",
+  "name": "SPI SD card \u00b7 custom-filesystem",
+  "clock_hz": 10000000,
+  "builtin": "blink",
+  "startup": "sdk",
+  "source": "../firmware/sdcard/sd_custom.c",
+  "components": [
+    {
+      "id": "sdcard0",
+      "kind": "sdcard",
+      "label": "SPI0 \u00b7 CS on GP17",
+      "sd": {
+        "size_mib": 128
+      }
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP19",
+      "sdcard0:mosi"
+    ],
+    [
+      "pico:GP16",
+      "sdcard0:miso"
+    ],
+    [
+      "pico:GP18",
+      "sdcard0:sck"
+    ],
+    [
+      "pico:GP17",
+      "sdcard0:cs"
+    ]
+  ],
+  "sdk_project": {
+    "root": "../firmware/sdcard",
+    "target": "sd_custom"
+  }
+}

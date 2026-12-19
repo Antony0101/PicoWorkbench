@@ -25,6 +25,7 @@ CATALOG = {
     'logic': ('Logic analyzer', 430, 3, 'Inspect GPIO transitions and timing. Select channels above the trace.'),
     'plot': ('Serial plotter', 410, 2, 'Plot numeric samples from the selected UART.'),
     'bus': ('Bus inspector', 420, 2, 'Inspect captured I²C and SPI transactions. Type to filter.'),
+    'sdcard': ('SD Card', 538, 2, 'Inspect SPI storage. Eject to change files or raw sectors. Reinsert and initialize from firmware. Save the project to retain temporary images.'),
     'files': ('Pico files', 490, 2, 'Manage the MicroPython filesystem using the UART REPL.'),
     'tools': ('Chip inspector', 410, 1, 'Switch between the original detailed inspectors or detach an individual tool.'),
     'output': ('Output tools', 350, 3, 'Tabbed serial, plots, bus traffic and device files.'),
@@ -50,6 +51,7 @@ def preset(name):
         'DMA & PIO': [dict(kind='dma', span=3), memory('Source', '0x20000000'), memory('Destination', '0x20000100'),
                       dict(kind='dma', span=1, options=dict(filter='0')), 'pio', 'gpio'],
         'MicroPython': ['source', 'serial', 'gpio', 'circuit', 'memory', 'files'],
+        'SD storage': ['sdcard', 'serial', 'circuit', 'bus', 'adc'],
         'Empty': [],
     }
     if name is None:
@@ -84,10 +86,14 @@ def validate(data):
             raise ValueError('Invalid widget options')
         clean = {}
         for key, value in options.items():
-            if key in ('address', 'filter', 'pins') and isinstance(value, str):
+            if key in ('address', 'filter', 'pins', 'card') and isinstance(value, str):
                 clean[key] = value[:256]
             if key in ('core', 'mode', 'format', 'length', 'width', 'block', 'machine', 'channel', 'uart') and type(value) is int:
                 clean[key] = bounded(value, 0, 0, 63)
+            if key == 'sector':
+                clean[key] = bounded(value, 0, 0, 8388607)
+            if key == 'tab':
+                clean[key] = bounded(value, 0, 0, 3)
             if key == 'follow' and type(value) is bool:
                 clean[key] = value
         result['widgets'].append(dict(id=uid, kind=kind, options=clean, title=str(entry.get('title') or title)[:80],

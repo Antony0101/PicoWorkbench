@@ -29,6 +29,7 @@ characteristic.
 | [Pico SDK startup](sdk-startup.md) | SDK 2.2.0 setup, supported initialization and fixture provenance |
 | [PIO](pio.md) | State machines, instruction support, inspection and timing |
 | [DMA](dma.md) | Channels, pacing, completion/error behavior and inspection |
+| [SPI SD cards](sd-card.md) | Wiring, persistent disk images, FAT files, raw sectors, C and MicroPython examples |
 | [Multicore](multicore.md) | Shared memory, core scheduling, launch protocol and synchronization |
 | [Pico 2 direct-load preview](rp2350-phase2.md) | Experimental core-0 Arm C build/run/debug, GPIO/UART/timer subset and unsupported features |
 | [Pico 2 SDK shortcut](rp2350-phase3.md) | SDK 2.2.0 GPIO/VFP/DCP defaults, upstream examples, C initialization, clocks/locks, timer callbacks, manifests and GUI/CLI workflows |

@@ -612,6 +612,9 @@ class Engine:
         self.require_execution()
         self._check(lib.sim_connect_gpio(self.handle, pin, net))
 
+    def gpio_revision(self, pin: int) -> int:
+        return lib.sim_gpio_revision(self.handle, pin)
+
     def device_request(self) -> DeviceRequest | None:
         self.require_execution()
         out = ffi.new("sim_device_request_t *")

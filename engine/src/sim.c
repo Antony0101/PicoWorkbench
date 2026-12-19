@@ -15,9 +15,15 @@ int sim_fail(sim_t *s, const char *fmt, ...) {
 }
 
 void sim_emit(sim_t *s, uint32_t kind, uint32_t source, uint32_t value) {
+    if (kind == SIM_EVENT_GPIO && source < 30) s->gpio_revision[source]++;
     sim_event_t e = {s->now, s->sequence++, kind, source, value};
     if (s->trace_count == TRACE_SIZE) { s->dropped++; return; }
     s->trace[(s->trace_head + s->trace_count++) % TRACE_SIZE] = e;
+}
+
+/* SPI chip select may pulse between two bytes, even if trace storage is full. */
+uint32_t sim_gpio_revision(sim_t *s, unsigned pin) {
+    return s && pin < 30 ? s->gpio_revision[pin] : 0;
 }
 
 uint32_t sim_abi_version(void) { return SIM_ABI_VERSION; }

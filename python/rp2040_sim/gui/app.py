@@ -14,7 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import demo
-from ..build import FirmwareBuild, SdkFirmwareBuild
+from ..build import FirmwareBuild, ROOT, SdkFirmwareBuild
 from ..project import Project
 from ..symbols import Symbols
 from ..engine import Stop
@@ -198,6 +198,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.worker.acknowledged.connect(self.command_completed)
         self.worker.memory.connect(self.show_memory)
         self.worker.file_result.connect(self.file_completed)
+        self.worker.sd_result.connect(self.dashboard.sd_completed)
         self.worker.finished.connect(self.thread.quit, Qt.ConnectionType.DirectConnection)
         self.thread.finished.connect(self.worker.deleteLater)
         self.thread.start()
@@ -278,6 +279,15 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                 examples_menu.addAction(self.action(title, callback, shortcut))
             else:
                 file_menu.addAction(self.action(title, callback, shortcut))
+        if (ROOT / 'examples/sdcard-raw-c.json').is_file():
+            storage = examples_menu.addMenu('SD Card (SPI)')
+            for slug, title in [('raw-c', 'Raw sectors · Pico 2 C'),
+                                ('fat-c', 'Files with FatFs · Pico SDK'),
+                                ('datalogger', 'ADC data logger · Pico SDK'),
+                                ('custom-filesystem', 'Custom filesystem · Pico SDK'),
+                                ('micropython', 'Mount FAT volume · MicroPython')]:
+                path = ROOT / f'examples/sdcard-{slug}.json'
+                storage.addAction(self.action(title, lambda checked=False, p=path: self.open_project_path(p)))
         edit = self.main_menu.addMenu('Edit')
         self.edit_menu = edit
         self.undo_action = self.action('Undo circuit', self.undo, 'Ctrl+Z')

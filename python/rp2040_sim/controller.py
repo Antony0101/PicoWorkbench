@@ -6,6 +6,7 @@ import json
 from .engine import Drive, Engine, Event, Stop
 from .components import RegisterSensor, SpiLoopback
 from .oled import SSD1306
+from .sdcard import SDCard
 from .capture import BusCapture, BusExchange
 from .project import Project
 
@@ -66,6 +67,9 @@ class Simulation:
         self.endpoint_pins = {}
         models = {'i2c_sensor': RegisterSensor, 'spi_loopback': SpiLoopback, 'ssd1306': SSD1306}
         self.devices = {c.id: models[c.kind]() for c in self.project.components if c.kind in models}
+        root = self.project.path.parent if self.project.path else None
+        self.cards = {c.id: SDCard(c.sd, root) for c in self.project.components if c.sd}
+        self.devices.update(self.cards)
         for group in self.groups:
             pins = sorted(int(e.split("GP")[1]) for e in group if e.startswith("pico:GP"))
             if not pins:
@@ -149,9 +153,10 @@ class Simulation:
         if request is None:
             raise RuntimeError("Engine stopped without a device request")
         candidates = []
+        sd_bus = False
         state = self.engine.snapshot()
         for component in self.project.components:
-            if (request.bus == 0 and component.kind not in ("i2c_sensor", "ssd1306")) or (request.bus == 1 and component.kind != "spi_loopback"):
+            if (request.bus == 0 and component.kind not in ("i2c_sensor", "ssd1306")) or (request.bus == 1 and component.kind not in ("spi_loopback", "sdcard")):
                 continue
             def pin(name):
                 pins = self.endpoint_pins.get(component.id + ":" + name, [])
@@ -189,12 +194,22 @@ class Simulation:
                     # Use the mux/override output and OE, plus net conflicts,
                     # rather than GPIO_IN's input-enable-filtered readback.
                     status = int.from_bytes(self.engine.peek(0x40028000 + cs * 8), 'little')
-                    if not status & (1 << 13) or status & (1 << 9) or (state.gpio_conflict | state.gpio_floating) & (1 << cs):
+                    if not status & (1 << 13) or (state.gpio_conflict | state.gpio_floating) & (1 << cs):
                         continue
-                elif state.pin(cs) != Drive.LOW or not state.gpio_oe & (1 << cs):
+                    active = not status & (1 << 9)
+                else:
+                    if state.pin(cs) not in (Drive.HIGH, Drive.LOW) or not state.gpio_oe & (1 << cs):
+                        continue
+                    active = state.pin(cs) == Drive.LOW
+                if component.sd:
+                    sd_bus = True
+                    model = self.cards[component.id]
+                    model.time = request.time_ns
+                    active = model.select(self.engine.gpio_revision(cs), active)
+                if not active:
                     continue
             candidates.append(component)
-        result, ack, fault = 0, False, ''
+        result, ack, fault = 0xff if sd_bus else 0, sd_bus, ''
         try:
             if len(candidates) > 1:
                 raise ValueError("Multiple external devices responded to the same bus transfer")
@@ -238,6 +253,8 @@ class Simulation:
     def export_recording(self, path: Path):
         self._assert_target()
         self.engine.require_execution()
+        if any(card.host_modified for card in self.cards.values()):
+            raise ValueError('Reset before recording after a host SD change')
         path.write_text(json.dumps({"schema": 2, "engine": "0.1.0", "startup": self._startup_identity(),
                                     "target": self._target_identity(),
                                     "firmware_sha256": hashlib.sha256(self.image).hexdigest(),
@@ -263,10 +280,13 @@ class Simulation:
             identity['sdk_profile'] = sdk_profile(target,self.project.startup)
         return identity
 
-    def _circuit_digest(self):
+    def _circuit_digest(self, *, current=False):
         circuit = {"clock_hz": self.project.clock_hz,
                    "components": sorted((c.id, c.kind, c.address) for c in self.project.components),
                    "wires": sorted(tuple(sorted(w)) for w in self.project.wires)}
+        if self.cards:
+            circuit['sd'] = {k: (v.inserted, v.protected, v.media.identity() if current else v.initial_identity)
+                             for k, v in self.cards.items()}
         if self.project.startup != "direct":
             circuit["startup"] = self.project.startup
         return hashlib.sha256(json.dumps(circuit, sort_keys=True).encode()).hexdigest()
@@ -297,7 +317,7 @@ class Simulation:
         self.engine.require_execution()
         if document.get("firmware_sha256") != hashlib.sha256(self.image).hexdigest():
             raise ValueError("Recording belongs to a different firmware image")
-        if document.get("circuit_sha256") != self._circuit_digest():
+        if document.get("circuit_sha256") != self._circuit_digest(current=True):
             raise ValueError("Recording belongs to a different circuit")
         inputs = document.get("inputs")
         if not isinstance(inputs, list):

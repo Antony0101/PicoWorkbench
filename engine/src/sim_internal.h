@@ -136,6 +136,7 @@ struct sim {
     uint32_t alarm[4], armed, intr, inte, intf;
     uint64_t alarm_time[4];
     uint32_t latched_high;
+    uint32_t gpio_revision[30];
     uint32_t gpio_edges[4], gpio_inte[2][4], gpio_intf[2][4];
     uart_t uart[2];
     i2c_t i2c[2];

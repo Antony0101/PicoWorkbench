@@ -174,6 +174,7 @@ int sim_snapshot(sim_t *sim, sim_snapshot_t *out);
 int sim_peek_memory(sim_t *sim, uint32_t address, uint8_t *out, size_t length);
 int sim_breakpoint(sim_t *sim, uint32_t address, int enabled);
 int sim_connect_gpio(sim_t *sim, uint32_t pin, uint32_t net);
+uint32_t sim_gpio_revision(sim_t *s, unsigned pin);
 int sim_get_device_request(sim_t *sim, sim_device_request_t *out);
 int sim_complete_device_request(sim_t *sim, uint64_t id, uint32_t value, int acknowledged);
 int sim_schedule_gpio(sim_t *sim, uint64_t time_ns, uint32_t pin, uint32_t drive);

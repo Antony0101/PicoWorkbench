@@ -86,6 +86,8 @@ int sim_run_until(sim_t *s, uint64_t deadline, uint32_t budget) {
             advance(s, cycles, before);
             if (s->reason == SIM_FAULT) break;
             sim_scheduler_service(s);
+            /* An SPI DMA beat can need a device reply with both cores asleep. */
+            if (s->request_pending) { s->reason = SIM_DEVICE_REQUEST; break; }
             if (s->now >= deadline) { s->reason = SIM_DEADLINE; break; }
             continue;
         }

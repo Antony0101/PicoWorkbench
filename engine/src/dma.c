@@ -18,14 +18,15 @@ static unsigned request(sim_t *s, dma_channel_t *c) { return (c->ctrl >> (15 + s
 static unsigned available(sim_t *s, dma_channel_t *c) {
     unsigned dreq = request(s, c);
     if (dreq < s->target->caps.pio_count * 8) return sim_pio_dreq(s, dreq);
+    unsigned spi_base = sim_is_rp2350(s) ? 24 : 16;
+    if (dreq >= spi_base && dreq < spi_base + 4) {
+        spi_t *b = &s->spi[(dreq - spi_base) / 2];
+        if (!(b->cr1 & 2)) return 0;
+        return dreq & 1 ? (b->dmacr & 1 ? b->count : 0) : !!(b->dmacr & 2);
+    }
     if (sim_is_rp2350(s)) {
         if (dreq == 48) return sim_rp2350_adc_dreq(s);
         if (dreq >= 32 && dreq < 44) return c->credits;
-        if (dreq >= 24 && dreq < 28) {
-            spi_t *b = &s->spi[(dreq - 24) / 2];
-            if (!(b->cr1 & 2)) return 0;
-            return dreq & 1 ? (b->dmacr & 1 ? b->count : 0) : !!(b->dmacr & 2);
-        }
         if (dreq >= 28 && dreq < 32) {
             uart_t *u = &s->uart[(dreq - 28) / 2];
             return dreq & 1 ? ((u->cr & 0x201) == 0x201 && (u->dmacr & 1) ? u->count : 0) :
@@ -52,7 +53,7 @@ static bool valid_config(sim_t *s, unsigned index) {
         return false;
     }
     unsigned dreq = request(s, c);
-    if (!((sim_is_rp2350(s) ? dreq <= 48 : dreq < 16 || dreq == 36) || dreq >= 59)) {
+    if (!((sim_is_rp2350(s) ? dreq <= 48 : dreq < 20 || dreq == 36) || dreq >= 59)) {
         sim_fail(s, "DMA%u DREQ %u is not implemented (supported: target PIO/SPI/UART/PWM/I2C/ADC, DMA timers, permanent)", index, dreq);
         return false;
     }

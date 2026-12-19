@@ -41,8 +41,9 @@ The source is `firmware/fixtures/dma_pio.c`.
   completion chaining, paused enabled state, and channel aborts.
 - Completion interrupts, quiet/null-trigger interrupt signaling, read/write bus
   error flags with write-one-to-clear, and both DMA IRQ lines (NVIC 11 and 12).
-- All sixteen PIO TX/RX DREQs, including joined FIFO capacities; ADC FIFO pacing
-  when FCS.DREQ_EN is set; all four fractional DMA timers; permanent requests.
+- All sixteen PIO TX/RX DREQs, including joined FIFO capacities, SPI0/1 TX/RX
+  requests 16–19, ADC FIFO pacing when FCS.DREQ_EN is set, all four fractional
+  DMA timers and permanent requests.
 - Reads from mapped flash/SRAM, writes into SRAM, and transfers to/from supported
   MMIO. Processor-private SIO/PPB accesses are rejected as bus errors.
   Narrow MMIO writes replicate their byte/halfword across the 32-bit bus;
@@ -79,8 +80,8 @@ low-priority channel; channels of each class use deterministic round-robin
 selection. This does not simulate separate read/write bus masters, SRAM banks,
 flash latency, DMA read/write pipelines, or CPU bus contention.
 
-PIO and ADC pacing uses FIFO availability at the time of a beat, rather than the
-hardware DREQ credit wires. Fractional timer requests accrue per-channel credits
+PIO, SPI and ADC pacing uses FIFO availability at the time of a beat.
+Fractional timer requests accrue per-channel credits
 (up to 63), with timer phases driven by the functional root clock. Numerators
 must not exceed denominators. A zero numerator disables pacing; reset uses 0/0.
 DBG_TCR exposes the reload count; DBG_CTDREQ exposes current modeled readiness
@@ -89,10 +90,14 @@ clears timer credits. FIFO_LEVELS reads zero because there is no bus pipeline.
 Aborts finish immediately, so silicon in-flight abort behavior is not modeled.
 Nanosecond rounding and existing instruction-boundary ordering apply.
 
-SPI, UART, PWM-wrap, I2C, and XIP DREQs are not implemented. Selecting them when
-starting/resuming a channel stops with a diagnostic. DMA writes to the external
-I2C/SPI controllers are rejected as write bus errors; their current Python device
-handshake remains CPU-owned. Checksum sniffing and reserved sizes/channels are
+SPI DMA uses the same device exchange as CPU transfers, including while the
+cores sleep. Enable the corresponding SSPDMACR bits. TX-only bursts keep shifting
+when RX is full, discard excess replies and set the sticky overrun flag. Use
+paired RX and TX channels to capture every byte from an [SD card](sd-card.md).
+
+On RP2040, UART, PWM-wrap, I2C and XIP DREQs are unavailable. Selecting them when
+starting/resuming a channel stops with a diagnostic. DMA writes to external I2C
+controllers report write bus errors. Checksum sniffing and reserved sizes/channels are
 explicitly rejected. Functional clock/reset registers are part of the
 [SDK startup profile](sdk-startup.md). The separate [ROM boot profile](boot.md)
 now executes core-0 ROM/boot2; this DMA fixture retains direct-load startup.

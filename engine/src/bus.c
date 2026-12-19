@@ -144,10 +144,9 @@ bool sim_bus_dma_write(sim_t *s, uint32_t a, unsigned size, uint32_t value) {
         for (unsigned i = 0; i < size; i++) bytes[i] = (uint8_t)(value >> (8 * i));
         return sim_bus_write_ram(s, a, bytes, size);
     }
-    /* External I2C/SPI requests currently belong to the CPU handshake. */
+    /* PL022 DMA writes use the same byte handshake as the CPU. */
     uint32_t base = a & ~0x3fffu;
-    if (!sim_is_rp2350(s) && (base == 0x4003c000u || base == 0x40040000u ||
-        base == 0x40044000u || base == 0x40048000u)) return false;
+    if (!sim_is_rp2350(s) && (base == 0x40044000u || base == 0x40048000u)) return false;
     if (sim_is_rp2350(s) && (a & ~0xffffu) == 0x40090000u && size != 4) return false;
     if (size == 1) value = (value & 255) * 0x01010101u;
     if (size == 2) value = (value & 65535) * 0x00010001u;

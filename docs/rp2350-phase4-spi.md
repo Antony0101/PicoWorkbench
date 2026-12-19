@@ -32,17 +32,20 @@ Device selection checks the controller's pin mapping, SPI mux function 1,
 pad isolation and direction requirements. MISO needs an enabled input buffer;
 MOSI/SCK/CS outputs may disable theirs. CS uses an enabled SIO output and its
 actual output/override state, so an input-disabled high CS never selects a device.
-Missing devices, wrong wiring, inactive CS and invalid pads stop explicitly.
+Missing devices, wrong wiring, inactive loopback CS and invalid pads stop
+explicitly. On a wired [SPI SD bus](sd-card.md), an ejected or deselected
+card permits idle clocks with MISO high.
 
 Timing is transaction based: there are no SCK waveforms or exact transfer/FIFO
 timings. Slave mode, 16-bit/other frame widths, TI/Microwire formats, automatic
 chip select and receive-timeout interrupts are not supported. Enabling the
-timeout interrupt stops with a diagnostic. SDK DMA request-enable bits are
-stored; RP2350 DMA execution remains a later phase. External-device modeling
-currently uses the byte echo component, not arbitrary SPI chips.
+timeout interrupt stops with a diagnostic. The subsequent [DMA implementation](rp2350-phase5.md)
+supports SPI0/1 TX/RX requests. The external devices available are the byte
+echo component and the SD Card.
 
 This milestone introduced model 6; PWM introduced model 7; completed Phase 4 uses model 8. Rebuild older Pico 2 firmware and create new
-recordings when upgrading. RP2040 retains its earlier SPI behavior.
+recordings when upgrading. For current RP2040 SPI support see the
+[compatibility matrix](compatibility.md).
 
 Validation includes compiler-built tests for both IRQ banks, FIFO ordering,
 overrun/drop/clear, pause/reply protection, reset and unsupported modes. Real

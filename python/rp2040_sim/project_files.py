@@ -1,5 +1,7 @@
 """Save editable projects and their local artifacts in a selected directory."""
+from contextlib import ExitStack
 from copy import deepcopy
+from .sd_storage import Media, copy_image
 from pathlib import Path
 from tempfile import TemporaryDirectory
 import json
@@ -26,7 +28,10 @@ def _tree_files(root, destination):
             if name == '.git':
                 continue
             path = directory / name
-            yield path.relative_to(root), path.read_bytes()
+            relative = path.relative_to(root)
+            if relative.parent == Path('storage') and path.suffix == '.img':
+                continue  # Card images have their own sparse staging path.
+            yield relative, path.read_bytes()
 
 
 def _write_files(folder, files):
@@ -38,11 +43,16 @@ def _write_files(folder, files):
             target = folder / relative
             if target.is_symlink() or not target.resolve().is_relative_to(folder):
                 raise ValueError(f'Project file points outside the selected folder: {relative}')
-            if target.exists() and target.read_bytes() == data:
+            if isinstance(data, Media) and target.exists():
+                raise ValueError(f'Refusing to overwrite existing media: {relative}')
+            if target.exists() and target.stat().st_size == len(data) and target.read_bytes() == data:
                 continue
             staged, backup = stage / 'new' / relative, stage / 'old' / relative
             staged.parent.mkdir(parents=True, exist_ok=True)
-            staged.write_bytes(data)
+            if isinstance(data, Media):
+                copy_image(data.ensure(), staged, data.size)
+            else:
+                staged.write_bytes(data)
             existed = target.exists()
             if existed:
                 backup.parent.mkdir(parents=True, exist_ok=True)
@@ -63,6 +73,42 @@ def _write_files(folder, files):
                 else:
                     target.unlink()
             raise
+
+
+def write_project(project, path, files):
+    """Save the card and document together, then switch live handles to the new files."""
+    document = project._document(path)
+    root = project.path.parent if project.path else None
+    folder = path.parent
+    cards = []
+    with ExitStack() as locks:
+        for component, entry in zip(project.components, document['components']):
+            if not component.sd:
+                continue
+            media = component.sd.bind(root)
+            locks.enter_context(media.lock)
+            original = media.ensure()
+            if (folder / 'storage').is_symlink():
+                raise ValueError('Cannot save SD images through a symlink')
+            if original.parent == folder / 'storage':
+                relative = original.relative_to(folder)
+            else:
+                relative = Path('storage') / (component.id + '.img')
+                number = 1
+                while (folder / relative).exists() or relative in files:
+                    relative = Path('storage') / f'{component.id}-{number}.img'
+                    number += 1
+                files[relative] = media
+            entry['sd']['image'] = str(relative)
+            cards.append((component.sd, relative))
+        if path.parent.name == 'storage' and path.suffix == '.img':
+            raise ValueError('Choose a JSON document outside the disk images')
+        files[Path(path.name)] = (json.dumps(document, indent=2) + '\n').encode()
+        _write_files(folder, files)
+        for config, relative in cards:
+            config.media.attach(folder / relative)
+            config.image = str(relative)
+        project._saved(document, path)
 
 
 def save_folder(project, folder, source_text):
@@ -152,8 +198,5 @@ def save_folder(project, folder, source_text):
         if hashlib.sha256(files[relative]).hexdigest() == metadata['uf2_sha256']:
             files[Path(str(relative)+'.provenance.json')] = (json.dumps(metadata, indent=2)+'\n').encode()
     path = folder / 'circuit.json'
-    document = saved._document(path)
-    files[Path('circuit.json')] = (json.dumps(document, indent=2) + '\n').encode('utf-8')
-    _write_files(folder, files)
-    saved._saved(document, path)
+    write_project(saved, path, files)
     return saved

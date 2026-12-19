@@ -15,6 +15,7 @@ See the [compatibility matrix](docs/compatibility.md) before choosing a workload
 
 - Run, pause and step real ARM firmware; inspect registers, memory and breakpoints.
 - Wire LEDs, buttons, sensors, an SSD1306 OLED and a SPI loopback device.
+- Attach [SPI SD cards](docs/sd-card.md) on Pico and Pico 2, manage FAT16/FAT32 files or work directly with 512-byte sectors.
 - Inspect GPIO traces, plot serial values and examine I²C/SPI exchanges.
 - Edit one C or MicroPython source file, with optional local code assistance.
 - Configure existing Pico SDK CMake projects, select targets and build multi-file C firmware.
@@ -145,6 +146,11 @@ and the bottom-right grip to resize. **View → Appearance** adjusts font sizes.
 See [Runner layouts and live source tracking](docs/desktop.md#runner-dashboards)
 for saved layouts, assembly, C and optional MicroPython tracing.
 
+To try removable storage in the source checkout, open **File → Examples → SD Card (SPI) → Raw sectors · Pico 2 C**.
+Press **F7** to build with ARM GCC, then **F5** to run. In **Runner → Layout → SD storage**,
+open **Raw sectors** and go to sector `100`. The [SD card guide](docs/sd-card.md)
+also covers formatting, adding files, importing images and mounting the card from MicroPython.
+
 Click **?** beside a form or tool for an explanation, examples and useful details.
 Focus a control and press **F1** for its help; the question mark beside the view
 switches explains the current workspace.
@@ -185,6 +191,7 @@ Start with the [documentation index](docs/README.md), or choose a guide:
 | Install/remove the SDK or build an existing Pico project | [Pico SDK projects](docs/sdk-projects.md) |
 | Try firmware examples or automate a run | [Examples and CLI](docs/examples.md) |
 | Use the OLED, plots, buses or Pico files | [Runtime tools](docs/runtime-tools.md) |
+| Format an SD card, browse files or read raw sectors | [SPI SD cards](docs/sd-card.md) |
 | Understand supported hardware and limits | [Compatibility](docs/compatibility.md) |
 | Understand the implementation | [Engine and backend](docs/backend.md) |
 | Contribute or run checks | [Contributing](CONTRIBUTING.md) |

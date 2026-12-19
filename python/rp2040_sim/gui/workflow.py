@@ -58,7 +58,8 @@ class Workflow:
 
     @property
     def document_dirty(self):
-        return fingerprint(self.project, self.editor.toPlainText()) != self.saved_document
+        return (fingerprint(self.project, self.editor.toPlainText()) != self.saved_document or
+                any(c.sd and c.sd.media.temporary and c.sd.media.changed for c in self.project.components))
 
     @property
     def startup_pending(self):
@@ -368,6 +369,8 @@ class Workflow:
             project.components.append(Component(f'{kind}{index}', kind, 650 if x is None else x,
                                                 110 + 110 * (len(ids) % 5) if y is None else y))
         self.edit_circuit(add, 'add component')
+        if kind == 'sdcard' and self.project.components and self.project.components[-1].sd:
+            self.select_component(self.project.components[-1].id)
 
     def add_wire(self, a, b):
         if a == b or any(set((a, b)) == set(wire) for wire in self.project.wires):
@@ -409,6 +412,9 @@ class Workflow:
                 if component.id not in keys:
                     continue
                 new = deepcopy(component)
+                if new.sd:
+                    from ..sd_storage import SDConfig
+                    new.sd = SDConfig(new.sd.size_mib, inserted=new.sd.inserted, write_protected=new.sd.write_protected)
                 number = 1
                 while f'{component.kind}{number}' in ids:
                     number += 1
@@ -429,6 +435,9 @@ class Workflow:
         selected = {item.data(0) for item in self.scene.selectedItems()}
         deleted = {key for key in selected if key in self.scene.parts}
         wires = {int(key.split(':')[1]) for key in selected if isinstance(key, str) and key.startswith('wire:')}
+        for c in self.project.components:
+            if c.id in deleted and c.sd and c.sd.media.changed and c.sd.media.temporary:
+                self.logs.appendPlainText(f'Removed SD image retained at {c.sd.media.path}')
         def remove(project):
             project.components = [component for component in project.components if component.id not in deleted]
             project.wires = [wire for index, wire in enumerate(project.wires) if index not in wires and
@@ -460,8 +469,12 @@ class Workflow:
     def confirm_unsaved(self):
         if not self.document_dirty:
             return True
-        choice = QMessageBox.warning(self, 'Save project changes?',
-            'The source buffer and circuit have unsaved project changes.',
+        cards = [str(c.sd.media.path) for c in self.project.components
+                 if c.sd and c.sd.media.temporary and c.sd.media.changed]
+        message = 'The source buffer and circuit have unsaved project changes.'
+        if cards:
+            message = 'Save to keep modified SD cards with this project. Temporary files can be lost on reboot.\n' + '\n'.join(cards)
+        choice = QMessageBox.warning(self, 'Save project changes?', message,
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)
         return self.save_project() if choice == QMessageBox.StandardButton.Save else choice == QMessageBox.StandardButton.Discard

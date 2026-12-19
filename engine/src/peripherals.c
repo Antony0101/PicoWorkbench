@@ -10,7 +10,7 @@ static uint32_t i2c_raw(i2c_t *b) {
 }
 
 static uint32_t spi_raw(spi_t *b) {
-    return (b->cr1 & 2) ? 8u | (b->count >= 4 ? 4u : 0) : 0;
+    return (b->cr1 & 2) ? b->raw | 8u | (b->count >= 4 ? 4u : 0) : 0;
 }
 
 uint32_t sim_spi_irq(sim_t *s, unsigned index) {
@@ -23,8 +23,7 @@ uint32_t sim_spi_irq(sim_t *s, unsigned index) {
 static void spi_receive(sim_t *s, unsigned index, uint8_t value) {
     spi_t *b = &s->spi[index];
     if (b->count == 8) {
-        if (sim_is_rp2350(s)) b->raw |= 1; /* Drop push-on-full, sticky ROR. */
-        else sim_fail(s, "SPI RX FIFO overflow");
+        b->raw |= 1; /* PL022 keeps shifting during write-only bursts, sticky ROR. */
     } else b->rx[(b->head + b->count++) % 8] = value;
 }
 
@@ -160,13 +159,13 @@ bool sim_spi_write(sim_t *s, unsigned index, uint32_t off, uint32_t value, unsig
             b->cpsr = value; return true;
         case 0x14:
             value = atomic_value(b->mask, value, alias);
-            if (value & ~(sim_is_rp2350(s) ? 13u : 12u)) {
+            if (value & ~13u) {
                 if (sim_is_rp2350(s)) { sim_fail(s, "RP2350 SPI receive-timeout interrupts are not implemented"); return true; }
                 break;
             }
             b->mask = value; return true;
         case 0x20:
-            if (sim_is_rp2350(s)) b->raw &= ~(value & 1u);
+            b->raw &= ~(value & 1u);
             return true;
         case 0x24: b->dmacr = atomic_value(b->dmacr, value, alias) & 3; return true;
         default: break;

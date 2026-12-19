@@ -172,7 +172,7 @@ def test_bus_errors_stop_channel_and_interrupt_even_when_quiet(engine, thumb, so
     assert c.remaining == 4 and engine.dma().intr == 1
 
 
-@pytest.mark.parametrize('dreq', [16, 20, 24, 32, 37, 58])
+@pytest.mark.parametrize('dreq', [20, 24, 32, 37, 58])
 def test_unsupported_requests_are_diagnostic(engine, thumb, dreq):
     configure(thumb, control=ctrl(dreq=dreq))
     thumb.write(DMA + 12, ctrl(dreq=dreq))
@@ -395,3 +395,39 @@ def test_dma_replaces_previously_executed_sram_instructions(engine, thumb):
     assert engine.snapshot().registers[3] == 1
     assert engine.run(budget=100) == Stop.BREAKPOINT
     assert engine.snapshot().registers[3] == 42
+
+
+@pytest.mark.parametrize('index', (0, 1))
+def test_spi_full_duplex_dreq_pairs(engine, thumb, index):
+    """Each reply must reach the RX channel before its FIFO can overflow."""
+    spi = 0x4003c000 + index*0x4000
+    tx = ctrl(0, 1, 16+2*index) & ~(1 << 5)
+    rx = ctrl(1, 1, 17+2*index) & ~(1 << 4)
+    thumb.write(spi, 7).write(spi+0x10, 2).write(spi+4, 2)
+    configure(thumb, 0, RAM, spi+8, 64, tx)
+    configure(thumb, 1, spi+8, DST, 64, rx)
+    thumb.write(DMA+0x430, 3).write(spi+0x24, 3).op(0xbf30)
+    load(engine, thumb)
+    for value in range(64):
+        assert engine.run(1_000_000, budget=1000) == Stop.DEVICE_REQUEST
+        req = engine.device_request()
+        assert (req.bus, req.controller, req.value) == (1, index, value)
+        engine.complete_device(req, value ^ 0xFF, True)
+    assert finish(engine) == Stop.DEADLINE
+    assert engine.peek(DST,64) == bytes(255-i for i in range(64))
+    assert engine.dma().intr == 3
+
+
+def test_spi_write_only_burst_sets_and_clears_overrun(engine, thumb):
+    spi = 0x4003c000
+    thumb.write(spi, 7).write(spi+4, 2)
+    for value in range(10):
+        thumb.write(spi+8, value)
+    thumb.read(spi+0x18, 2).write(spi+0x20, 1)
+    load(engine, thumb)
+    for value in range(10):
+        assert engine.run(budget=1000) == Stop.DEVICE_REQUEST
+        engine.complete_device(engine.device_request(), value, True)
+    assert finish(engine) == Stop.BREAKPOINT
+    assert engine.snapshot().registers[2] & 1
+    assert not int.from_bytes(engine.peek(spi+0x18),'little') & 1

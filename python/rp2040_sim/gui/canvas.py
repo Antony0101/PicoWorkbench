@@ -10,7 +10,7 @@ from .menus import copy_action, popup_menu
 COLORS = {Drive.LOW: "#7593a6", Drive.HIGH: "#57e3b0", Drive.FLOATING: "#e6b961", Drive.CONFLICT: "#fc6e7c"}
 UNAVAILABLE_COLOR = '#63727e'
 PART_NAMES = {"led": "LED", "button": "Button", "probe": "Probe", "pullup": "Pull-up",
-              "pulldown": "Pull-down", "i2c_sensor": "I²C sensor", "spi_loopback": "SPI loopback", "ssd1306": "OLED SSD1306"}
+              "pulldown": "Pull-down", "i2c_sensor": "I²C sensor", "spi_loopback": "SPI loopback", "sdcard": "SD Card (SPI)", "ssd1306": "OLED SSD1306"}
 
 
 class Port(QGraphicsEllipseItem):
@@ -83,7 +83,7 @@ class Part(QGraphicsObject):
         painter.drawRoundedRect(QRectF(8, 0, 200 if len(self.ports) > 1 else 170, height), 10, 10)
         painter.setPen(QColor("#d9e7ed"))
         painter.setFont(QFont("Sans Serif", 9, QFont.Weight.DemiBold))
-        title = {"i2c_sensor": "I2C", "spi_loopback": "SPI"}.get(self.component.kind, self.component.kind.upper())
+        title = {"i2c_sensor": "I2C", "spi_loopback": "SPI", "sdcard": "SD"}.get(self.component.kind, self.component.kind.upper())
         painter.drawText(QRectF(22, 10, 175 if len(self.ports) > 1 else 145, 20), title + " / " + self.component.id)
         kind = self.component.kind
         if kind == "led":
@@ -118,13 +118,14 @@ class Part(QGraphicsObject):
                 painter.drawText(QRectF(14, port.pos().y() - 8, 55, 20), name.upper())
             painter.setPen(QColor("#68e0b7"))
             painter.drawText(QRectF(65, 33, 136, 45), Qt.TextFlag.TextWordWrap,
-                             (f"I²C @ 0x{self.component.address:02X}\n" if kind == "i2c_sensor" else "SPI loopback\n") + self.device_text)
+                             (f"I²C @ 0x{self.component.address:02X}\n" if kind == "i2c_sensor" else
+                              "SD Card · SPI\n" if kind == "sdcard" else "SPI loopback\n") + self.device_text)
         else:
             painter.setPen(QColor(COLORS[self.state] if self.available else UNAVAILABLE_COLOR))
             painter.drawText(QRectF(24, 37, 135, 30), self.state.name if self.available else 'Unavailable')
         painter.setPen(QColor("#7897a6"))
         painter.setFont(QFont("Sans Serif", 8))
-        painter.drawText(QRectF(22, height - 24, 170, 20), self.component.label[:25] or "Digital signal")
+        painter.drawText(QRectF(22, height - 24, 170, 20), self.component.label[:25] or (f"{self.component.sd.size_mib} MiB" if kind == "sdcard" else "Digital signal"))
 
     def mousePressEvent(self, event):
         if event.button() != Qt.MouseButton.LeftButton:

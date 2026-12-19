@@ -90,12 +90,27 @@ class Workspace:
         set_help(self.property_label, *CONTROLS['label'])
         set_help(self.property_address, *CONTROLS['i2c'])
         layout.addLayout(form)
+        from ..sd_storage import SIZES
+        self.sd_size = QComboBox()
+        for size in SIZES:
+            self.sd_size.addItem(f'{size} MiB · ' + ('SDSC' if size < 4096 else 'SDHC'), size)
+        self.sd_initial = QCheckBox('Insert on open')
+        self.sd_protect = QCheckBox('Write protect on open')
+        self.sd_fields = (self.sd_size, self.sd_initial, self.sd_protect)
+        for field in self.sd_fields:
+            set_help(field, *COMPONENTS['sdcard'])
+        form.addRow('Card size', self.sd_size)
+        form.addRow(self.sd_initial)
+        form.addRow(self.sd_protect)
+        self.open_card = QPushButton('Inspect SD card in Runner')
+        self.open_card.clicked.connect(self.show_sd_card)
+        set_help(self.open_card, *COMPONENTS['sdcard'])
+        layout.addWidget(self.open_card)
         self.properties_apply = QPushButton('Update component')
         self.properties_apply.clicked.connect(self.apply_properties)
         set_help(self.properties_apply, 'Update component',
-                 'Commit the selected component’s edited label and I²C address. Pause before editing. '
-                 'The label changes immediately; bus address changes become active after Apply circuit + Reset. '
-                 'This button does not save the project folder: use Ctrl+S afterwards.')
+                 'Pause to change the label, I²C address or SD settings. Choose capacity before the first save or write. '
+                 'Use Apply circuit + Reset to activate hardware changes, then Ctrl+S to save the project.')
         layout.addWidget(self.properties_apply)
         self.endpoint_choice = QComboBox()
         self.endpoint_choice.setAccessibleName('Port to inspect or connect')
@@ -184,12 +199,19 @@ class Workspace:
     def select_component(self, key, select=True):
         component = next((c for c in self.project.components if c.id == key), None)
         self.property_label.setText(component.label if component else '')
+        if component and component.sd:
+            self.sd_size.setCurrentIndex(self.sd_size.findData(component.sd.size_mib))
+            self.sd_initial.setChecked(component.sd.inserted)
+            self.sd_protect.setChecked(component.sd.write_protected)
         self.update_property_enabled()
         if component:
             connections = [f'{a} ↔ {b}' for a, b in self.project.wires
                            if any(endpoint.startswith(key + ':') for endpoint in (a, b))]
+            extra = ''
+            if component.sd:
+                extra = (component.sd.image or 'Temporary card · Ctrl+S to save') + '\nImport or format in Runner after ejection.\n'
             self.component_summary.setText(
-                f'{PART_NAMES.get(component.kind, component.kind)} · {key}\n'
+                extra + f'{PART_NAMES.get(component.kind, component.kind)} · {key}\n'
                 f'Ports: {", ".join(PINS[component.kind])}\n\n' +
                 ('\n'.join(connections) if connections else 'No connections yet'))
         elif key == 'pico':
@@ -214,6 +236,14 @@ class Workspace:
     def update_property_enabled(self):
         component = next((c for c in self.project.components if c.id == self.component_choice.currentText()), None)
         editable = self.scene.editable and not self.running and not self.busy
+        sd = component.sd if component else None
+        for field in self.sd_fields:
+            field.setVisible(bool(sd))
+            field.setEnabled(editable)
+        self.property_form.labelForField(self.sd_size).setVisible(bool(sd))
+        self.sd_size.setEnabled(editable and bool(sd and not sd.image and not sd.media.changed))
+        self.open_card.setVisible(bool(sd))
+        self.open_card.setEnabled(not self.busy and not self.circuit_pending)
         self.property_label.setEnabled(bool(component) and editable)
         sensor = bool(component and component.kind in ('i2c_sensor', 'ssd1306'))
         self.property_address.setEnabled(sensor and editable)
@@ -225,6 +255,14 @@ class Workspace:
         for button in self.component_edit_buttons:
             button.setEnabled(bool(component) and editable)
 
+    def show_sd_card(self):
+        key = self.component_choice.currentText()
+        self.select_workspace('Runner')
+        widget = self.dashboard.find('sdcard') or self.dashboard.add('sdcard')
+        if widget:
+            widget.body.select(key)
+            self.dashboard.focus_card(widget)
+
     def apply_properties(self):
         key = self.component_choice.currentText()
         label, address = self.property_label.text(), self.property_address.value()
@@ -232,6 +270,14 @@ class Workspace:
             for component in project.components:
                 if component.id == key:
                     component.label = label[:256]
+                    if component.sd:
+                        from ..sd_storage import SDConfig
+                        if self.sd_size.currentData() != component.sd.size_mib:
+                            if component.sd.image or component.sd.media.changed:
+                                raise ValueError('Choose the capacity before saving or writing the card')
+                            component.sd = SDConfig(self.sd_size.currentData())
+                        component.sd.inserted = self.sd_initial.isChecked()
+                        component.sd.write_protected = self.sd_protect.isChecked()
                     if component.kind in ('i2c_sensor', 'ssd1306'):
                         component.address = address
         self.edit_circuit(change, 'Edit component')

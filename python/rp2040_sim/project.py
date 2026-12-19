@@ -5,6 +5,7 @@ import json
 import math
 import re
 from .demo import NAMES
+from .sd_storage import SDConfig
 from .sdk_projects import SdkProjectSpec
 from .targets import get_target, starter_source
 
@@ -12,6 +13,7 @@ SCHEMA = 2
 PINS = {"led": ("signal",), "button": ("signal",), "pullup": ("signal",),
         "pulldown": ("signal",), "probe": ("signal",),
         "i2c_sensor": ("sda", "scl"), "ssd1306": ("sda", "scl"), "spi_loopback": ("mosi", "miso", "sck", "cs")}
+PINS['sdcard'] = PINS['spi_loopback']
 KINDS = set(PINS)
 ID = re.compile(r"^[A-Za-z][A-Za-z0-9_-]{0,63}$")
 
@@ -24,8 +26,14 @@ class Component:
     y: float = 200
     label: str = ""
     address: int | None = None
+    sd: SDConfig | None = None
 
     def __post_init__(self):
+        if self.kind == 'sdcard':
+            if self.sd is None:
+                self.sd = SDConfig()
+            elif isinstance(self.sd, dict):
+                self.sd = SDConfig(**self.sd)
         if self.address is None:
             self.address = 0x3c if self.kind == 'ssd1306' else 0x48
 
@@ -218,12 +226,24 @@ class Project:
         if len(self.components) > 128 or len(self.wires) > 512:
             raise ValueError("Project exceeds component/wire limits")
         seen = {"pico"}
+        cards = set()
         for c in self.components:
             if not isinstance(c, Component) or not isinstance(c.id, str) or not ID.fullmatch(c.id) or c.id in seen:
                 raise ValueError("Duplicate or invalid component identifier")
             seen.add(c.id)
             if c.kind not in KINDS:
                 raise ValueError(f"Unsupported component type: {c.kind}")
+            if c.kind == 'sdcard':
+                if not isinstance(c.sd, SDConfig):
+                    raise ValueError('Invalid SD configuration')
+                c.sd.validate()
+                if c.sd.media.size != c.sd.size_mib << 20:
+                    raise ValueError('SD capacity does not match the media')
+                if c.sd.media in cards or c.sd.image and c.sd.image in cards:
+                    raise ValueError('SD cards must use independent images')
+                cards.update((c.sd.media, c.sd.image))
+            elif c.sd is not None:
+                raise ValueError('SD settings require an SD card')
             if not all(isinstance(v, (int, float)) and math.isfinite(v) and abs(v) <= 100000 for v in (c.x, c.y)):
                 raise ValueError("Invalid component position")
             if not isinstance(c.label, str) or len(c.label) > 256:
@@ -276,6 +296,9 @@ class Project:
                     "source_text": self.source_text,
                     "clock_hz": self.clock_hz, "startup": self.startup, **paths,
                     "components": [asdict(c) for c in self.components], "wires": self.wires}
+        for component in document['components']:
+            if component['sd'] is None:
+                del component['sd']
         if self.build_startup is not None:
             document['build_startup'] = self.build_startup
         if self.folder_project:
@@ -287,11 +310,8 @@ class Project:
 
     def save(self, path: Path):
         path = path.resolve()
-        document = self._document(path)
-        temporary = path.with_suffix(path.suffix + ".tmp")
-        temporary.write_text(json.dumps(document, indent=2) + "\n")
-        temporary.replace(path)
-        self._saved(document, path)
+        from .project_files import write_project
+        write_project(self, path, {})
 
     def _saved(self, document, path):
         self.path = path

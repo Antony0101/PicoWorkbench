@@ -1,0 +1,38 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "SPI SD card \u00b7 raw-c",
+  "clock_hz": 10000000,
+  "builtin": "",
+  "startup": "direct",
+  "source": "../firmware/sdcard/raw.c",
+  "components": [
+    {
+      "id": "sdcard0",
+      "kind": "sdcard",
+      "label": "SPI0 \u00b7 CS on GP17",
+      "sd": {
+        "size_mib": 128
+      }
+    }
+  ],
+  "wires": [
+    [
+      "pico:GP19",
+      "sdcard0:mosi"
+    ],
+    [
+      "pico:GP16",
+      "sdcard0:miso"
+    ],
+    [
+      "pico:GP18",
+      "sdcard0:sck"
+    ],
+    [
+      "pico:GP17",
+      "sdcard0:cs"
+    ]
+  ]
+}

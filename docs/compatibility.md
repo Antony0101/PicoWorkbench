@@ -27,7 +27,8 @@ STOP/NACK status, IRQ36/37, reset and sensor/SSD1306 routing. See
 [the I²C milestone](rp2350-phase4-i2c.md) for the accepted subset.
 
 Pico 2 SPI0/1 support 8-bit Motorola master transfers in modes 0–3, internal
-and external loopback, an eight-byte RX FIFO, overrun handling and IRQ31/32.
+and external loopback, [SD cards](sd-card.md), TX/RX DMA, an eight-byte RX
+FIFO, overrun handling and IRQ31/32.
 See [SPI support](rp2350-phase4-spi.md) for pin roles and timing/mode limits.
 
 Pico 2 PWM supports twelve slices, both IRQ outputs, buffered duty/TOP,
@@ -71,11 +72,12 @@ reciprocal seeds are functional models; see the profile guide for their limits.
 | I2C0/1 | 7-bit master, TAR/ENABLE/CON, DATA_CMD, RX FIFO, STOP/abort status and IRQs | Immediate transfers; no slave mode, bit-banging, arbitration, stretching, or detailed FIFO timing |
 | I2C sensor | Python 256-byte register device, pointer writes, reads, auto-increment, repeated start/stop | Simulated generic device: register 0 ID=0x42, register 1 temperature=25; not a specific sensor chip |
 | SSD1306 OLED | 128×64 I²C display, framebuffer RAM, addressing modes, initialization, inversion/contrast/orientation and live snapshots | Addresses 0x3C/0x3D; no SPI OLED or hardware scrolling; see [runtime tools](runtime-tools.md) |
-| SPI0/1 | 8-bit Motorola master frames, configuration, RX FIFO, threshold IRQs | Byte transfers only; no SCK waveform, slave mode, DMA or automatic chip select |
+| SPI0/1 | 8-bit Motorola master frames, configuration, RX FIFO, threshold and overrun IRQs, TX/RX DMA | Byte transfers only. No SCK waveform, slave mode or automatic chip select |
 | SPI loopback | Python byte echo, validates wired TX/RX/SCK mux and active-low SIO chip select | Not an electrical short or display controller |
+| [SD Card (SPI)](sd-card.md) | Pico and Pico 2, SDSC and SDHC profiles, persistent 512-byte sectors, single and multiple block transfers, erase, FAT16/FAT32 tools | Manual CS. No SDIO, exFAT browser, physical wear or exact card timing |
 | PWM | Eight free-running slices, A/B compare/invert, DIV, TOP, counter, wrap IRQ, GPIO output | No phase-correct/gated modes, phase advance/retard, or double-buffered compare updates |
 | PIO0/1 | Four SMs per block, 32 shared instructions, JMP/WAIT/IN/OUT/PUSH/PULL/MOV/IRQ/SET, forced and EXEC instructions, side-set/delay/wrap, fractional dividers, FIFO joins/autopush/autopull, IRQ routing and copied debug state | Functional shared-clock timing; no input synchronizer latency, bus contention, OUT_STICKY or INLINE_OUT_EN; see [PIO details](pio.md) |
-| DMA | Twelve channels, transfer widths, rings, byte swap, alias/reload triggers, chaining, pause/abort, bus errors, two IRQ lines, PIO/ADC/fractional-timer pacing and copied inspection | One functional beat per root tick; FIFO-level pacing, instant abort; no other DREQs, checksum sniffing, bus contention or silicon pipeline timing; see [DMA details](dma.md) |
+| DMA | Twelve channels, transfer widths, rings, byte swap, alias/reload triggers, chaining, pause/abort, bus errors, two IRQ lines, PIO/SPI/ADC/fractional-timer pacing and copied inspection | One functional beat per root tick. FIFO-level pacing and instant abort. No other DREQs, checksum sniffing, bus contention or silicon pipeline timing. See [DMA details](dma.md) |
 | ADC | Manual 12-bit channels, single/continuous conversions, result, FIFO, threshold IRQ, overflow and DMA DREQ | No analog solver, noise, round-robin, voltage-to-sample physics or temperature calibration |
 | Projects | Schema-2 Pico/Pico 2 Arm profiles, legacy schema-1 Pico loading, stable endpoints, relative paths and transactional folder saves | Pico 2 uses its direct-load profile; no live machine save states |
 | SDK projects | Local CMake project/target selection, multiple C sources and libraries, generated headers, verified ELF manifests and target-specific clangd | SDK 2.2.0, RP2040, board `pico`, Unix Makefiles, Debug/RelWithDebInfo; one editor buffer; no general C++/USB/networking support |

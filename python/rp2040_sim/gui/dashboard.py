@@ -78,6 +78,8 @@ class Dashboard(QScrollArea):
         project = self.owner.project
         self.default = {'micropython':'MicroPython', 'multicore':'Multicore', 'dma_pio':'DMA & PIO',
                         'pio_blink':'DMA & PIO'}.get(project.builtin, 'General debugging')
+        if any(c.sd for c in project.components):
+            self.default = 'SD storage'
         try:
             data = validate(json.loads(self.owner.settings.value(self.project_key, '')))
         except (ValueError, TypeError, RecursionError):
@@ -117,6 +119,12 @@ class Dashboard(QScrollArea):
             self.verticalScrollBar().setValue(self.pending_scroll)
             self.pending_scroll = None
 
+    def sd_completed(self, result):
+        for card in self.cards:
+            if card.kind == 'sdcard' and card.body.ticket == result['ticket']:
+                card.body.completed(result)
+                break
+
     def find(self, kind):
         return next((c for c in self.cards if c.kind == kind), None)
 
@@ -141,6 +149,9 @@ class Dashboard(QScrollArea):
         elif kind == 'output':
             body = w.tabs
             w.output_action.setChecked(True)
+        elif kind == 'sdcard':
+            from .sd_panel import SDPanel
+            body = SDPanel(w, opt)
         elif kind == 'logic':
             body = Waveform()
             if 'pins' in opt:
@@ -304,6 +315,8 @@ class Dashboard(QScrollArea):
             opt = card.spec['options']
             first = not getattr(card, 'initialized', False)
             if isinstance(body, Inspector):
+                body.display(packet)
+            elif card.kind == 'sdcard':
                 body.display(packet)
             elif card.kind == 'pio':
                 body.display(packet['pio'], packet['state'].clock_hz)

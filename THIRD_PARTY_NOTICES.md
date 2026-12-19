@@ -48,6 +48,7 @@ them, including when firmware is encoded as text:
 
 | Material | Notice and provenance |
 | --- | --- |
+| FatFs R0.15 w/patch1 | Copyright (C) 2022, ChaN. The desktop SD adapter and Pico SDK examples use [FatFs sources and notices](firmware/sdcard/fatfs/ff.c) from `lib/tinyusb/lib/fatfs/source` in the MicroPython 1.26.1 checkout. Local configuration enables formatting and UTF-8 long names. The character conversion source retains the CP437 and case-conversion tables used by this build. Preserve the copyright, condition and disclaimer in source redistributions. |
 | Compiled Pico SDK C workloads | [SDK-NOTICES.txt](python/rp2040_sim/assets/SDK-NOTICES.txt) and [sdk-provenance.json](python/rp2040_sim/assets/sdk-provenance.json): Pico SDK, pico_printf, Newlib and compiler runtime notices |
 | MicroPython 1.26.1 UART firmware | [MICROPYTHON-NOTICES.txt](python/rp2040_sim/assets/MICROPYTHON-NOTICES.txt) and [micropython-provenance.json](python/rp2040_sim/assets/micropython-provenance.json): interpreter and pinned dependency notices |
 | Pico 2 Arm MicroPython 1.26.1 UART firmware | Separate [MICROPYTHON-PICO2-NOTICES.txt](python/rp2040_sim/assets/MICROPYTHON-PICO2-NOTICES.txt) and [micropython-pico2-provenance.json](python/rp2040_sim/assets/micropython-pico2-provenance.json): interpreter, dependency and Cortex-M33 attribution |
