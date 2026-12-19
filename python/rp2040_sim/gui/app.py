@@ -14,6 +14,7 @@ from PySide6.QtWidgets import (
 )
 
 from .. import demo
+from ..check_files import CheckStore
 from ..build import FirmwareBuild, ROOT, SdkFirmwareBuild
 from ..project import Project
 from ..symbols import Symbols
@@ -139,6 +140,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.resize(1280, 760)
         self.settings = settings
         self.project = Project.open_location(project_path) if project_path else Project.demo()
+        self.checks = CheckStore(self.project)
         self.running = False
         self.execution_mode = 'normal'
         self.playback_speed = 1.0
@@ -199,6 +201,7 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
         self.worker.memory.connect(self.show_memory)
         self.worker.file_result.connect(self.file_completed)
         self.worker.sd_result.connect(self.dashboard.sd_completed)
+        self.worker.verification_result.connect(self.dashboard.verification_completed)
         self.worker.finished.connect(self.thread.quit, Qt.ConnectionType.DirectConnection)
         self.thread.finished.connect(self.worker.deleteLater)
         self.thread.start()
@@ -279,6 +282,10 @@ class Window(SdkWorkflow, Workflow, Workspace, QMainWindow):
                 examples_menu.addAction(self.action(title, callback, shortcut))
             else:
                 file_menu.addAction(self.action(title, callback, shortcut))
+        verification = ROOT / 'examples/verification/array'
+        if (verification / 'circuit.json').is_file():
+            examples_menu.addAction(self.action('Verify an array and GPIO25 · Pico 2 C',
+                lambda: self.open_project_path(verification)))
         if (ROOT / 'examples/sdcard-raw-c.json').is_file():
             storage = examples_menu.addMenu('SD Card (SPI)')
             for slug, title in [('raw-c', 'Raw sectors · Pico 2 C'),

@@ -1,0 +1,13 @@
+{
+  "schema": 2,
+  "board": "pico2",
+  "arm_profile": "rp2350-arm-s",
+  "name": "Verify an array and GPIO25",
+  "builtin": "",
+  "startup": "direct",
+  "clock_hz": 10000000,
+  "source": "main.c",
+  "folder_project": true,
+  "components": [{"kind":"led", "id":"done", "label":"Processing complete"}],
+  "wires": [["pico:GP25", "done:signal"]]
+}

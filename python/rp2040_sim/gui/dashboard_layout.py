@@ -10,6 +10,7 @@ CATALOG = {
     'irq': ('Interrupts', 280, 1, 'Inspect enabled, pending and active interrupts for either core.'),
     'breakpoints': ('Breakpoints', 250, 1, 'Enter an address or ELF function. Activate a listed breakpoint to remove it.'),
     'memory': ('Memory', 314, 1, 'Enter a hex or decimal address. SP and PC follow the selected core. Duplicate this card to watch another location. Amber marks changed bytes.'),
+    'verification': ('Verification', 604, 2, 'Pause, step or stop at a breakpoint, then press Check now to compare memory, GPIO, CPU and peripheral registers. Create checks here or load a JSON suite. Ctrl+S keeps the suite and expected files in checks/.'),
     'stack': ('Stack', 314, 1, 'Center a little-endian memory view on the current stack pointer. The view stops at the SRAM boundary.'),
     'gpio': ('GPIO monitor', 314, 1, 'Filter by pin number or range. Input shows the sampled pin, Out shows the output latch. Z means floating and X means contention.'),
     'dma': ('DMA channels', 334, 2, 'Watch read and write pointers and remaining transfers. Filter by channel, e.g. 0,2-5.'),
@@ -52,6 +53,7 @@ def preset(name):
                       dict(kind='dma', span=1, options=dict(filter='0')), 'pio', 'gpio'],
         'MicroPython': ['source', 'serial', 'gpio', 'circuit', 'memory', 'files'],
         'SD storage': ['sdcard', 'serial', 'circuit', 'bus', 'adc'],
+        'Verification': ['verification', 'cpu', 'memory', 'gpio', 'source', 'assembly'],
         'Empty': [],
     }
     if name is None:
@@ -88,6 +90,10 @@ def validate(data):
         for key, value in options.items():
             if key in ('address', 'filter', 'pins', 'card') and isinstance(value, str):
                 clean[key] = value[:256]
+            if key == 'suite' and kind == 'verification' and isinstance(value, str):
+                if (len(value) <= 255 and value.lower().endswith('.json')
+                        and not any(c in value for c in '/\\:\0')):
+                    clean[key] = value
             if key in ('core', 'mode', 'format', 'length', 'width', 'block', 'machine', 'channel', 'uart') and type(value) is int:
                 clean[key] = bounded(value, 0, 0, 63)
             if key == 'sector':

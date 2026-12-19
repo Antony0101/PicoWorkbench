@@ -18,4 +18,5 @@ __pycache__/
 !docs/images/runner.png
 !docs/images/context-help.png
 !docs/images/sd-card.png
+!docs/images/verification.png
 **/storage/*.img

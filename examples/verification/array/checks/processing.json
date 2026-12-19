@@ -1,0 +1,11 @@
+{
+  "version": 1,
+  "name": "Array processing",
+  "checks": [
+    {"name": "Input pattern", "type": "memory", "symbol": "input_buffer", "expected": "AA 55", "repeat": true},
+    {"name": "Output bytes", "type": "memory", "symbol": "output_buffer", "length": 64, "format": "hex", "file": "output.txt"},
+    {"name": "Completion LED", "type": "gpio", "pin": 25, "field": "input", "expected": "HIGH"},
+    {"name": "Result code", "type": "cpu", "core": 0, "register": "R0", "expected": 42},
+    {"name": "SIO output bit", "type": "peripheral", "address": "0xd0000010", "expected": "0x02000000", "mask": "0x02000000"}
+  ]
+}

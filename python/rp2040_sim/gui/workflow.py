@@ -58,7 +58,7 @@ class Workflow:
 
     @property
     def document_dirty(self):
-        return (fingerprint(self.project, self.editor.toPlainText()) != self.saved_document or
+        return (bool(self.checks.pending) or fingerprint(self.project, self.editor.toPlainText()) != self.saved_document or
                 any(c.sd and c.sd.media.temporary and c.sd.media.changed for c in self.project.components))
 
     @property
@@ -474,6 +474,8 @@ class Workflow:
         message = 'The source buffer and circuit have unsaved project changes.'
         if cards:
             message = 'Save to keep modified SD cards with this project. Temporary files can be lost on reboot.\n' + '\n'.join(cards)
+        if self.checks.pending:
+            message = 'Save the project to keep your verification suites and expected data.' + ('\n' + message if cards else '')
         choice = QMessageBox.warning(self, 'Save project changes?', message,
             QMessageBox.StandardButton.Save | QMessageBox.StandardButton.Discard | QMessageBox.StandardButton.Cancel,
             QMessageBox.StandardButton.Cancel)
@@ -510,6 +512,7 @@ class Workflow:
                 self.dashboard.save()
                 self._loading_document = True
                 self.project = project
+                self.checks.bind(project)
                 if hasattr(self, 'sdk_generation'):
                     self.invalidate_sdk()
                 self.source_path = project.resolve(project.source).resolve() if project.source else None
@@ -670,9 +673,10 @@ class Workflow:
                     raise ValueError('The source changed on disk. Reopen it or use Save project as… to keep a copy.')
             applied = not self.circuit_pending
             text = self.editor.toPlainText()
-            project = save_folder(self.project, folder, text)
+            project = save_folder(self.project, folder, text, checks=self.checks)
             self.project = project
             self.dashboard.project_key = self.dashboard.key()
+            self.dashboard.refresh_checks(saved=True)
             self.scene.project = project
             self.source_path = project.resolve(project.source).resolve() if project.source else None
             self.source_saved = text

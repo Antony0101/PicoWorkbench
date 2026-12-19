@@ -29,6 +29,8 @@ def _tree_files(root, destination):
                 continue
             path = directory / name
             relative = path.relative_to(root)
+            if relative.parts[0] == 'checks' and path.is_symlink():
+                continue
             if relative.parent == Path('storage') and path.suffix == '.img':
                 continue  # Card images have their own sparse staging path.
             yield relative, path.read_bytes()
@@ -111,7 +113,7 @@ def write_project(project, path, files):
         project._saved(document, path)
 
 
-def save_folder(project, folder, source_text):
+def save_folder(project, folder, source_text, *, checks=None):
     """Return a saved copy, leaving the current project intact on failure."""
     project.validate()
     target = project.target
@@ -198,5 +200,9 @@ def save_folder(project, folder, source_text):
         if hashlib.sha256(files[relative]).hexdigest() == metadata['uf2_sha256']:
             files[Path(str(relative)+'.provenance.json')] = (json.dumps(metadata, indent=2)+'\n').encode()
     path = folder / 'circuit.json'
+    if checks is not None:
+        checks.add_to_save(folder, files)
     write_project(saved, path, files)
+    if checks is not None:
+        checks.bind(saved)
     return saved

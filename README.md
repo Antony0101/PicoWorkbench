@@ -146,6 +146,12 @@ and the bottom-right grip to resize. **View → Appearance** adjusts font sizes.
 See [Runner layouts and live source tracking](docs/desktop.md#runner-dashboards)
 for saved layouts, assembly, C and optional MicroPython tracing.
 
+To check a calculation, open **File → Examples → Verify an array and GPIO25 · Pico 2 C**
+from a source checkout. Build with **F7**, run in Normal mode with **F5**, then press
+**Check now** at the breakpoint in **Runner → Layout → Verification**. All five checks
+should pass. Add a Verification widget to any layout to [compare memory, GPIO and
+registers with your own expected data](docs/verification.md).
+
 To try removable storage in the source checkout, open **File → Examples → SD Card (SPI) → Raw sectors · Pico 2 C**.
 Press **F7** to build with ARM GCC, then **F5** to run. In **Runner → Layout → SD storage**,
 open **Raw sectors** and go to sector `100`. The [SD card guide](docs/sd-card.md)

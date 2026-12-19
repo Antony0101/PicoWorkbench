@@ -14,17 +14,36 @@ class Location:
     line: int
 
 
+def data_objects(image: bytes):
+    """Addresses and declared byte sizes from the actual loaded ELF, if available."""
+    if not image or not image.startswith(b'\x7fELF'):
+        return {}
+    return _objects(ELFFile(BytesIO(image)))
+
+
+def _objects(elf, functions=None):
+    result = {}
+    for section in elf.iter_sections():
+        if section.header.sh_type != 'SHT_SYMTAB':
+            continue
+        for symbol in section.iter_symbols():
+            entry = symbol.entry
+            if functions is not None and symbol.name and entry.st_info.type == 'STT_FUNC':
+                functions[symbol.name] = entry.st_value & ~1
+            if (symbol.name and entry.st_info.type == 'STT_OBJECT'
+                    and entry.st_info.bind in ('STB_GLOBAL', 'STB_WEAK')
+                    and isinstance(entry.st_shndx, int)):
+                result[symbol.name] = entry.st_value, entry.st_size
+    return result
+
+
 class Symbols:
     def __init__(self, data: bytes):
         self.names: dict[str, int] = {}
         self.lines: list[Location] = []
         self._ranges = []
         elf = ELFFile(BytesIO(data))
-        for section in elf.iter_sections():
-            if section.header.sh_type == "SHT_SYMTAB":
-                for symbol in section.iter_symbols():
-                    if symbol.name and symbol.entry.st_info.type == "STT_FUNC":
-                        self.names[symbol.name] = symbol.entry.st_value & ~1
+        self.objects = _objects(elf, self.names)
         if elf.has_dwarf_info():
             dwarf = elf.get_dwarf_info()
             for cu in dwarf.iter_CUs():

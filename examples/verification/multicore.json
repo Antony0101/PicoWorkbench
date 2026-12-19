@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "name": "Multicore after first reply",
+  "checks": [
+    {"name": "Core identifiers", "type": "memory", "symbol": "core_ids", "expected": "00 00 00 00 01 00 00 00"},
+    {"name": "Core 1 stack", "type": "cpu", "core": 1, "register": "SP", "expected": "0x20040000", "mask": "0xffff0000"},
+    {"name": "LED direction", "type": "gpio", "pin": 25, "field": "direction", "expected": "OUT"}
+  ]
+}

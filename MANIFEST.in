@@ -22,6 +22,8 @@ recursive-include plan *.md
 recursive-include tools *.py
 recursive-include tools *.json *.c *.h *.S *.ld
 recursive-include examples *.json
+recursive-include examples/verification *.c *.txt *.bin
+prune examples/verification/array/build
 recursive-include tests *.py
 prune build
 prune examples/build

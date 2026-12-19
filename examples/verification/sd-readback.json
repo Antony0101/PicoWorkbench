@@ -1,0 +1,10 @@
+{
+  "version": 1,
+  "name": "Sector readback",
+  "checks": [
+    {"name": "Output buffer", "type": "memory", "symbol": "received", "format": "binary", "file": "ramp.bin", "length": 512},
+    {"name": "Transfer complete", "type": "memory", "symbol": "success", "expected": "01 00 00 00"},
+    {"name": "Chip select", "type": "gpio", "pin": 17, "field": "output", "expected": "HIGH"},
+    {"name": "SPI format", "type": "peripheral", "address": "0x40080000", "expected": 7, "mask": 15}
+  ]
+}

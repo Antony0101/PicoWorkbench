@@ -52,6 +52,9 @@ class Dashboard(QScrollArea):
         self.timer = QTimer(self)
         self.timer.setSingleShot(True)
         self.timer.timeout.connect(self.sync_watches)
+        self.check_refresh = QTimer(self)
+        self.check_refresh.setInterval(750)
+        self.check_refresh.timeout.connect(self.refresh_checks)
         self.verticalScrollBar().valueChanged.connect(self.redraw)
 
     def setup(self):
@@ -80,6 +83,8 @@ class Dashboard(QScrollArea):
                         'pio_blink':'DMA & PIO'}.get(project.builtin, 'General debugging')
         if any(c.sd for c in project.components):
             self.default = 'SD storage'
+        elif self.owner.checks.names():
+            self.default = 'Verification'
         try:
             data = validate(json.loads(self.owner.settings.value(self.project_key, '')))
         except (ValueError, TypeError, RecursionError):
@@ -125,6 +130,17 @@ class Dashboard(QScrollArea):
                 card.body.completed(result)
                 break
 
+    def refresh_checks(self, *, saved=False):
+        for card in self.cards:
+            if card.kind == 'verification':
+                card.body.refresh(saved=saved)
+
+    def verification_completed(self, result):
+        for card in self.cards:
+            if card.kind == 'verification' and card.body.ticket == result['ticket']:
+                card.body.completed(result)
+                break
+
     def find(self, kind):
         return next((c for c in self.cards if c.kind == kind), None)
 
@@ -149,6 +165,10 @@ class Dashboard(QScrollArea):
         elif kind == 'output':
             body = w.tabs
             w.output_action.setChecked(True)
+        elif kind == 'verification':
+            from .verification_panel import VerificationPanel
+            body = VerificationPanel(self, opt)
+            self.check_refresh.start()
         elif kind == 'sdcard':
             from .sd_panel import SDPanel
             body = SDPanel(w, opt)
@@ -204,6 +224,8 @@ class Dashboard(QScrollArea):
         if self.maximized is card:
             self.maximized = None
         self.cards.remove(card)
+        if card.kind == 'verification' and not self.find('verification'):
+            self.check_refresh.stop()
         if card.kind in SHARED:
             body = card.frame.takeWidget()
             if card.kind in TAB_TOOLS:
@@ -296,7 +318,9 @@ class Dashboard(QScrollArea):
             self.epoch += 1
             self.source_cache.clear()
         for card in self.cards:
-            if card.kind == 'logic':
+            if card.kind == 'verification':
+                card.body.display(packet)
+            elif card.kind == 'logic':
                 card.body.feed(packet['state'], packet['events'], packet['reset'])
             elif card.kind == 'bus':
                 card.body.display(packet)
@@ -519,6 +543,8 @@ class Dashboard(QScrollArea):
         for card in self.cards:
             if isinstance(card.body, Inspector):
                 card.body.update_metrics()
+            elif card.kind == 'verification':
+                card.body.view.resize_columns()
         self.reflow()
 
 
@@ -538,7 +564,7 @@ QLabel#note { color: #9cacc0; padding: 1px; }
 QToolButton#cardButton { padding: 0; background: transparent; border: none; }
 QToolButton#cardButton:hover, QToolButton#cardButton:focus { background: #354658; }
 QFrame#debugCard QLineEdit, QFrame#debugCard QComboBox { background: #12171f; border-color: #344051; padding: 4px 6px; }
-QFrame#debugCard QTableWidget, QFrame#debugCard QPlainTextEdit {
+QFrame#debugCard QTableView, QFrame#debugCard QPlainTextEdit {
     background: #151b24; alternate-background-color: #19212c; selection-background-color: #304b60; border-radius: 4px;
 }
 QFrame#debugCard QHeaderView::section { background: #232c39; color: #a7b8cd; }

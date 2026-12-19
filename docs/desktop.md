@@ -75,6 +75,11 @@ contents. The circuit uses Ctrl+wheel to zoom.
   or Stack and a length from 16 bytes to 4 KiB. Values use little-endian order.
   Stack centers on SP within SRAM. MMIO peeks read one aligned word. Amber
   highlights changes between snapshots. Running samples can span many instructions.
+- **Verification** compares expected bytes, GPIO levels, CPU registers and readable
+  peripheral registers. Press **Check now** while paused, after a step or at a
+  breakpoint. **Layout → Verification** includes CPU, memory, GPIO, source and
+  assembly alongside the checks. See [Verification](verification.md) for examples,
+  external reference files and the JSON format.
 - **Assembly** decodes Thumb starting at PC. Uncheck Follow PC to type an
   even address. Hover for raw bytes or double-click a row to toggle a breakpoint.
   Unsupported encodings display raw bytes. Use **Build + Load** to get C line

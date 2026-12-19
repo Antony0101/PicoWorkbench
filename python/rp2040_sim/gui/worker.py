@@ -11,6 +11,7 @@ from ..engine import Stop
 from .. import demo
 from ..repl import PythonTransfer
 from ..sdcard import INSPECTION
+from ..verification import capture, verify
 from ..capture import SerialPlot
 from ..device_files import FileJob, FileResult
 from .debug_data import python_location, read_regions, trace_profile
@@ -25,11 +26,14 @@ class Worker(QObject):
     acknowledged = Signal(object)
     file_result = Signal(object)
     sd_result = Signal(object)
+    verification_result = Signal(object)
 
     def __init__(self, wall_clock=monotonic_ns):
         super().__init__()
         self.sim = None
         self.running = False
+        self.stop_revision = 0
+        self.stop_key = None
         self.execution_mode = 'normal'
         self.memory_watch = None
         self.debug_watches = ()
@@ -179,6 +183,11 @@ class Worker(QObject):
                 self.last_core = changed[0] if len(changed) == 1 else 1 - cores.next_core
             self.core_counts = counts
             watches = read_regions(self.sim, state, cores, self.last_core, self.debug_watches)
+            key = (state.instructions, state.time_ns, state.stop, state.gpio_in, state.gpio_out,
+                   state.gpio_oe, state.gpio_conflict, state.gpio_floating)
+            if self.running or reset or self.stop_key != key:
+                self.stop_revision += 1
+            self.stop_key = key
             memory = None
             if self.memory_watch is not None:
                 address, length = self.memory_watch
@@ -189,7 +198,8 @@ class Worker(QObject):
                     memory['data'] = self.sim.engine.peek(address, length)
                 except (RuntimeError, ValueError) as error:
                     memory['error'] = str(error)
-            self.updated.emit({"cards": {key: card.info() for key, card in self.sim.cards.items()},
+            self.updated.emit({"stop_revision": self.stop_revision,
+                               "cards": {key: card.info() for key, card in self.sim.cards.items()},
                                "plot": plot_data, "plot_epoch": self.plot_epoch,
                                "memory_watch": memory,
                                "python_idle": self.python_idle,
@@ -297,6 +307,9 @@ class Worker(QObject):
                 return
             if self.sim is None:
                 raise RuntimeError("Simulation engine is not initialized")
+            if name == 'verify':
+                self.verify_command(message)
+                return
             if name == 'sd':
                 self.sd_command(message)
                 return
@@ -317,6 +330,8 @@ class Worker(QObject):
                 raise RuntimeError('Wait for the file operation or cancel it before changing execution')
             reset = False
             clock_changed = False
+            if name in ('step', 'run', 'run_instructions', 'button', 'adc', 'uart'):
+                self.stop_revision += 1
             if name == 'debug_watches':
                 self.debug_watches = tuple(message['regions'])
             elif name == 'execution_mode':
@@ -547,6 +562,26 @@ class Worker(QObject):
             self.failed.emit(str(error))
             if 'request' in message:
                 self.acknowledged.emit({'request': message['request'], 'ok': False, 'error': str(error)})
+
+    def verify_command(self, message):
+        # Inspect in queue order. A late request must never pause a newer run,
+        # service a device, consume trace events or trigger a normal publication.
+        reply = {'ticket': message['ticket']}
+        try:
+            if self.running or self.file_job or self.repl_connect:
+                raise ValueError('Pause execution before checking')
+            if message['revision'] != self.stop_revision:
+                raise ValueError('Execution changed. Check again while paused.')
+            if not self.sim.engine.snapshot().loaded:
+                raise ValueError('Load firmware before checking')
+            read = message['inputs'].read
+            if 'capture' in message:
+                reply['data'] = capture(self.sim, message['capture'], read)
+            else:
+                reply['report'] = verify(self.sim, message['suite'], read)
+        except Exception as error:
+            reply['error'] = str(error)
+        self.verification_result.emit(reply)
 
     def sd_command(self, message):
         """Serialize SD reads and edits with firmware. Never pause on a file error."""
